@@ -2,9 +2,9 @@ from sqlmodel import SQLModel, create_engine, Session
 from app.core.config import settings
 
 # SQLite needs check_same_thread=False; PostgreSQL ignores it
-connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
+connect_args = {"check_same_thread": False} if settings.db_url.startswith("sqlite") else {}
 
-engine = create_engine(settings.database_url, connect_args=connect_args, echo=False)
+engine = create_engine(settings.db_url, connect_args=connect_args, echo=False)
 
 
 def create_db_and_tables():
