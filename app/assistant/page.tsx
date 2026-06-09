@@ -121,9 +121,13 @@ export default function AssistantPage() {
 
     try {
       const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+      const token = typeof window !== 'undefined' ? localStorage.getItem('alpha_token') : null;
       const res = await fetch(`${API}/api/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ messages: apiMessages, scenario }),
       });
 

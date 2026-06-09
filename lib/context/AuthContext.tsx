@@ -25,6 +25,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 const STORAGE_KEY = "alpha_user";
+const TOKEN_KEY = "alpha_token";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -59,11 +60,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const u: User = { email: payload.email, name: payload.name, picture: payload.picture };
     setUser(u);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(u));
+    localStorage.setItem(TOKEN_KEY, accessToken);
   };
 
   const logout = () => {
     setUser(null);
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(TOKEN_KEY);
   };
 
   return (

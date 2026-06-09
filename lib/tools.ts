@@ -1,8 +1,16 @@
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
+function authHeaders(): HeadersInit {
+  try {
+    const token = localStorage.getItem("alpha_token");
+    if (token) return { Authorization: `Bearer ${token}` };
+  } catch {}
+  return {};
+}
+
 async function apiGet(path: string) {
   try {
-    const res = await fetch(`${BASE}${path}`);
+    const res = await fetch(`${BASE}${path}`, { headers: authHeaders() });
     if (!res.ok) throw new Error(`${res.status}`);
     return res.json();
   } catch {

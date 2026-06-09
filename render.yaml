@@ -11,6 +11,8 @@ services:
           property: connectionString
       - key: ENVIRONMENT
         value: production
+      - key: REQUIRE_AUTH
+        value: "true"
       - key: GROQ_API_KEY
         sync: false
 

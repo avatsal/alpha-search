@@ -1,10 +1,11 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.db.session import create_db_and_tables, get_session
 from app.db.seed import seed_all
 from app.api import scenarios, dashboard, families, analytics, metrics, schemes, chat
+from app.api.auth import verify_token
 
 
 @asynccontextmanager
@@ -26,13 +27,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(scenarios.router, prefix="/api/scenarios", tags=["scenarios"])
-app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
-app.include_router(families.router, prefix="/api/families", tags=["families"])
-app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"])
-app.include_router(metrics.router, prefix="/api/metrics", tags=["metrics"])
-app.include_router(schemes.router, prefix="/api/schemes", tags=["schemes"])
-app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
+_auth = [Depends(verify_token)]
+
+app.include_router(scenarios.router, prefix="/api/scenarios", tags=["scenarios"], dependencies=_auth)
+app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"], dependencies=_auth)
+app.include_router(families.router, prefix="/api/families", tags=["families"], dependencies=_auth)
+app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"], dependencies=_auth)
+app.include_router(metrics.router, prefix="/api/metrics", tags=["metrics"], dependencies=_auth)
+app.include_router(schemes.router, prefix="/api/schemes", tags=["schemes"], dependencies=_auth)
+app.include_router(chat.router, prefix="/api/chat", tags=["chat"], dependencies=_auth)
 
 
 @app.get("/health")

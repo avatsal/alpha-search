@@ -4,6 +4,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     database_url: str = "sqlite:///./alpha_search.db"
     environment: str = "development"
+    require_auth: bool = False
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 
