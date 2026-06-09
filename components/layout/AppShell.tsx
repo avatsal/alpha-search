@@ -110,46 +110,48 @@ function Shell({ children }: { children: React.ReactNode }) {
         </nav>
 
         {/* Bottom user card */}
-        <div className="px-3 py-4 border-t" style={{ borderColor: 'var(--border)' }}>
-          <div
-            className="px-3 py-3 rounded-lg"
-            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
-          >
-            <div className="flex items-center gap-2.5">
-              {user.picture ? (
-                <img
-                  src={user.picture}
-                  alt={user.name}
-                  className="w-7 h-7 rounded-full flex-shrink-0"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <div
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
-                  style={{ background: 'linear-gradient(135deg,#1e3a5f,#2a4a72)', color: 'var(--gold)' }}
-                >
-                  {user.name?.[0] ?? '?'}
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-                  {user.name}
-                </div>
-                <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
-                  {user.email}
+        {user && (
+          <div className="px-3 py-4 border-t" style={{ borderColor: 'var(--border)' }}>
+            <div
+              className="px-3 py-3 rounded-lg"
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
+            >
+              <div className="flex items-center gap-2.5">
+                {user.picture ? (
+                  <img
+                    src={user.picture}
+                    alt={user.name}
+                    className="w-7 h-7 rounded-full flex-shrink-0"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
+                    style={{ background: 'linear-gradient(135deg,#1e3a5f,#2a4a72)', color: 'var(--gold)' }}
+                  >
+                    {user.name?.[0] ?? '?'}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+                    {user.name}
+                  </div>
+                  <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
+                    {user.email}
+                  </div>
                 </div>
               </div>
+              <button
+                onClick={() => { logout(); router.replace('/login'); }}
+                className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 hover:opacity-80"
+                style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}
+              >
+                <LogOut size={12} />
+                Sign out
+              </button>
             </div>
-            <button
-              onClick={() => { logout(); router.replace('/login'); }}
-              className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 hover:opacity-80"
-              style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}
-            >
-              <LogOut size={12} />
-              Sign out
-            </button>
           </div>
-        </div>
+        )}
       </aside>
 
       {/* ── Main Content ── */}
