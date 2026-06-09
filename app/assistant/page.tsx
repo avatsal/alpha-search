@@ -191,6 +191,20 @@ export default function AssistantPage() {
       });
     } finally {
       setLoading(false);
+      // Force-clear the assistant bubble's loading state if stream ended
+      // without a 'done' event (network error, early close, missing API key, etc.)
+      setMessages(prev => {
+        const copy = [...prev];
+        const last = copy[copy.length - 1];
+        if (last?.role === 'assistant' && last.loading) {
+          copy[copy.length - 1] = {
+            ...last,
+            loading: false,
+            content: last.content || 'No response. Check that XAI_API_KEY is set on the server.',
+          };
+        }
+        return copy;
+      });
     }
   };
 

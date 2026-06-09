@@ -416,10 +416,11 @@ def execute_tool(name: str, args: dict, scenario: str, session: Session):
 async def chat(req: ChatRequest, session: Session = Depends(get_session)):
     api_key = os.environ.get("XAI_API_KEY")
     if not api_key:
-        return StreamingResponse(
-            iter([f"data: {json.dumps({'type': 'error', 'message': 'XAI_API_KEY not configured'})}\n\n"]),
-            media_type="text/event-stream",
-        )
+        def _no_key():
+            yield f"data: {json.dumps({'type': 'error', 'message': 'XAI_API_KEY is not set on the server. Add it in Render → alpha-search-api → Environment.'})}\n\n"
+            yield f"data: {json.dumps({'type': 'done'})}\n\n"
+        return StreamingResponse(_no_key(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     client = AsyncOpenAI(base_url="https://api.x.ai/v1", api_key=api_key)
     system = f"{SYSTEM_PROMPT}\n\nCurrent active scenario: \"{req.scenario}\"."
