@@ -231,7 +231,7 @@ export default function AssistantPage() {
               Intelligence Agent
             </div>
             <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Powered by Grok · 9 tools · Live data
+              Powered by Llama 3.3 · 9 tools · Live data
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2">

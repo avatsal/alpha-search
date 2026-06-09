@@ -422,7 +422,7 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
         return StreamingResponse(_no_key(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
-    client = AsyncOpenAI(base_url="https://api.x.ai/v1", api_key=api_key)
+    client = AsyncOpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key)
     system = f"{SYSTEM_PROMPT}\n\nCurrent active scenario: \"{req.scenario}\"."
 
     current: list[dict] = [
@@ -434,7 +434,7 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
         try:
             while True:
                 response = await client.chat.completions.create(
-                    model="grok-3",
+                    model="llama-3.3-70b-versatile",
                     messages=current,  # type: ignore[arg-type]
                     tools=TOOLS,  # type: ignore[arg-type]
                     tool_choice="auto",
