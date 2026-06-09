@@ -1,0 +1,161 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  LayoutDashboard,
+  Sparkles,
+  Users,
+  BarChart3,
+  ChevronRight,
+  TrendingUp,
+} from 'lucide-react';
+import { ScenarioProvider } from '@/lib/context/ScenarioContext';
+import ScenarioSwitcher from './ScenarioSwitcher';
+
+const NAV = [
+  { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/assistant', label: 'AI Assistant', icon: Sparkles },
+  { href: '/clients', label: 'Clients & Families', icon: Users },
+  { href: '/analytics', label: 'Portfolio Analytics', icon: BarChart3, soon: true },
+];
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
+  return (
+    <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg-base)' }}>
+      {/* ── Sidebar ── */}
+      <aside
+        className="flex flex-col w-64 flex-shrink-0 border-r"
+        style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+      >
+        {/* Logo */}
+        <div className="flex items-center gap-3 px-6 h-16 border-b" style={{ borderColor: 'var(--border)' }}>
+          <div
+            className="w-8 h-8 rounded-lg flex items-center justify-center"
+            style={{ background: 'var(--gold-dim)', border: '1px solid rgba(240,180,41,0.3)' }}
+          >
+            <TrendingUp size={16} style={{ color: 'var(--gold)' }} />
+          </div>
+          <div>
+            <div className="text-sm font-bold tracking-wider" style={{ color: 'var(--text-primary)' }}>
+              ALPHA<span style={{ color: 'var(--gold)' }}>SEARCH</span>
+            </div>
+            <div className="text-[10px] tracking-widest uppercase" style={{ color: 'var(--text-secondary)' }}>
+              Wealth Intelligence
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation */}
+        <nav className="flex-1 px-3 py-4 space-y-1">
+          <div className="text-[10px] font-semibold uppercase tracking-widest px-3 mb-2" style={{ color: 'var(--text-muted)' }}>
+            Platform
+          </div>
+          {NAV.map(item => {
+            const active = pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.soon ? '#' : item.href}
+                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 group relative"
+                style={{
+                  background: active ? 'var(--gold-dim)' : 'transparent',
+                  color: active ? 'var(--gold)' : 'var(--text-secondary)',
+                }}
+              >
+                <item.icon
+                  size={16}
+                  className="flex-shrink-0"
+                  style={{ color: active ? 'var(--gold)' : 'var(--text-secondary)' }}
+                />
+                <span>{item.label}</span>
+                {item.soon && (
+                  <span
+                    className="ml-auto text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded"
+                    style={{ background: 'rgba(240,180,41,0.1)', color: 'var(--gold-muted)' }}
+                  >
+                    Soon
+                  </span>
+                )}
+                {active && (
+                  <ChevronRight size={12} className="ml-auto" style={{ color: 'var(--gold)' }} />
+                )}
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Bottom advisor card */}
+        <div className="px-3 py-4 border-t" style={{ borderColor: 'var(--border)' }}>
+          <div
+            className="px-3 py-3 rounded-lg"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
+          >
+            <div className="flex items-center gap-2.5">
+              <div
+                className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
+                style={{ background: 'linear-gradient(135deg,#1e3a5f,#2a4a72)', color: 'var(--gold)' }}
+              >
+                AK
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+                  Aryan Kapoor
+                </div>
+                <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                  Senior Wealth Advisor
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* ── Main Content ── */}
+      <div className="flex flex-col flex-1 overflow-hidden">
+        {/* Top bar */}
+        <header
+          className="flex items-center justify-between px-6 h-16 flex-shrink-0 border-b"
+          style={{ background: 'var(--bg-surface)', borderColor: 'var(--border)' }}
+        >
+          <div>
+            <h1 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+              {NAV.find(n => pathname.startsWith(n.href))?.label ?? 'Alpha Search'}
+            </h1>
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Family Office Intelligence Platform
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <ScenarioSwitcher />
+            <div
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs"
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full animate-pulse"
+                style={{ background: 'var(--success)' }}
+              />
+              Live — Jun 2026
+            </div>
+          </div>
+        </header>
+
+        {/* Page content */}
+        <main className="flex-1 overflow-y-auto p-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <ScenarioProvider>
+      <Shell>{children}</Shell>
+    </ScenarioProvider>
+  );
+}
