@@ -120,7 +120,8 @@ export default function AssistantPage() {
     }));
 
     try {
-      const res = await fetch('/api/chat', {
+      const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+      const res = await fetch(`${API}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: apiMessages, scenario }),
