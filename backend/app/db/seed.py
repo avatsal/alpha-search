@@ -716,14 +716,17 @@ def seed_all(session: Session):
     if session.get(ScenarioMeta, "boutique"):
         return
 
-    # Schemes (shared)
+    # Commit schemes first — holdings FK-reference mf_schemes.
+    # PostgreSQL enforces FK constraints on flush; SQLAlchemy flushes in
+    # unpredictable order when all objects are added in one batch, so
+    # schemes must be persisted before any holding is flushed.
     for obj in SCHEMES:
         session.add(obj)
-
-    # Scenario meta
     for obj in SCENARIO_META:
         session.add(obj)
+    session.commit()
 
+    # Now safe to insert everything that references schemes / families.
     # Boutique
     for obj in _boutique_families() + _boutique_individuals() + _boutique_holdings():
         session.add(obj)
