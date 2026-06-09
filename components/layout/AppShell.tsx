@@ -1,7 +1,8 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
   Sparkles,
@@ -9,8 +10,10 @@ import {
   BarChart3,
   ChevronRight,
   TrendingUp,
+  LogOut,
 } from 'lucide-react';
 import { ScenarioProvider } from '@/lib/context/ScenarioContext';
+import { useAuth } from '@/lib/context/AuthContext';
 import ScenarioSwitcher from './ScenarioSwitcher';
 
 const NAV = [
@@ -22,6 +25,20 @@ const NAV = [
 
 function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, loading, logout } = useAuth();
+
+  useEffect(() => {
+    if (!loading && !user && pathname !== '/login') {
+      router.replace('/login');
+    }
+  }, [user, loading, pathname, router]);
+
+  // Render login page without shell wrapper
+  if (pathname === '/login') return <>{children}</>;
+
+  // Show nothing while checking auth to avoid flash
+  if (loading || !user) return null;
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg-base)' }}>
@@ -87,27 +104,43 @@ function Shell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        {/* Bottom advisor card */}
+        {/* Bottom user card */}
         <div className="px-3 py-4 border-t" style={{ borderColor: 'var(--border)' }}>
           <div
             className="px-3 py-3 rounded-lg"
             style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
           >
             <div className="flex items-center gap-2.5">
-              <div
-                className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
-                style={{ background: 'linear-gradient(135deg,#1e3a5f,#2a4a72)', color: 'var(--gold)' }}
-              >
-                AK
-              </div>
-              <div className="min-w-0">
+              {user.picture ? (
+                <img
+                  src={user.picture}
+                  alt={user.name}
+                  className="w-7 h-7 rounded-full flex-shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
+                  style={{ background: 'linear-gradient(135deg,#1e3a5f,#2a4a72)', color: 'var(--gold)' }}
+                >
+                  {user.name?.[0] ?? '?'}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
                 <div className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
-                  Aryan Kapoor
+                  {user.name}
                 </div>
-                <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  Senior Wealth Advisor
+                <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
+                  {user.email}
                 </div>
               </div>
+              <button
+                onClick={() => { logout(); router.replace('/login'); }}
+                className="flex-shrink-0 p-1 rounded hover:opacity-70 transition-opacity"
+                title="Sign out"
+              >
+                <LogOut size={13} style={{ color: 'var(--text-muted)' }} />
+              </button>
             </div>
           </div>
         </div>
