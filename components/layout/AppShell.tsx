@@ -28,14 +28,16 @@ function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { user, loading, logout } = useAuth();
 
+  const isLoginPage = pathname === '/login' || pathname === '/login/';
+
   useEffect(() => {
-    if (!loading && !user && pathname !== '/login') {
+    if (!loading && !user && !isLoginPage) {
       router.replace('/login');
     }
-  }, [user, loading, pathname, router]);
+  }, [user, loading, isLoginPage, router]);
 
   // Render login page without shell wrapper
-  if (pathname === '/login') return <>{children}</>;
+  if (isLoginPage) return <>{children}</>;
 
   // Show nothing while checking auth to avoid flash
   if (loading || !user) return null;
