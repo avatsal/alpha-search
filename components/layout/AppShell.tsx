@@ -134,14 +134,15 @@ function Shell({ children }: { children: React.ReactNode }) {
                   {user.email}
                 </div>
               </div>
-              <button
-                onClick={() => { logout(); router.replace('/login'); }}
-                className="flex-shrink-0 p-1 rounded hover:opacity-70 transition-opacity"
-                title="Sign out"
-              >
-                <LogOut size={13} style={{ color: 'var(--text-muted)' }} />
-              </button>
             </div>
+            <button
+              onClick={() => { logout(); router.replace('/login'); }}
+              className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 hover:opacity-80"
+              style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border)', color: 'var(--text-muted)' }}
+            >
+              <LogOut size={12} />
+              Sign out
+            </button>
           </div>
         </div>
       </aside>
