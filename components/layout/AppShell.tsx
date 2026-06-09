@@ -23,6 +23,8 @@ const NAV = [
   { href: '/analytics', label: 'Portfolio Analytics', icon: BarChart3, soon: true },
 ];
 
+const AUTH_ENABLED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
+
 function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -31,6 +33,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const isLoginPage = pathname === '/login' || pathname === '/login/';
 
   useEffect(() => {
+    if (!AUTH_ENABLED) return;
     if (!loading && !user && !isLoginPage) {
       router.replace('/login');
     }
@@ -39,8 +42,8 @@ function Shell({ children }: { children: React.ReactNode }) {
   // Render login page without shell wrapper
   if (isLoginPage) return <>{children}</>;
 
-  // Show nothing while checking auth to avoid flash
-  if (loading || !user) return null;
+  // If auth is not configured, or user is authenticated, render app
+  if (AUTH_ENABLED && (loading || !user)) return null;
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: 'var(--bg-base)' }}>

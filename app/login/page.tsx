@@ -6,6 +6,8 @@ import { useGoogleLogin } from "@react-oauth/google";
 import { TrendingUp, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/context/AuthContext";
 
+const AUTH_ENABLED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
+
 function GoogleIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
@@ -22,6 +24,7 @@ export default function LoginPage() {
   const router = useRouter();
 
   useEffect(() => {
+    if (!AUTH_ENABLED) { router.replace("/dashboard"); return; }
     if (!loading && user) router.replace("/dashboard");
   }, [user, loading, router]);
 
