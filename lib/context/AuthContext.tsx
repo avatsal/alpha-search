@@ -11,14 +11,25 @@ interface User {
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  loginError: string | null;
   login: (credential: string) => void;
   loginWithToken: (accessToken: string) => Promise<void>;
   logout: () => void;
 }
 
+const ALLOWED_EMAILS = (process.env.NEXT_PUBLIC_ALLOWED_EMAILS ?? "").split(",").map(e => e.trim().toLowerCase()).filter(Boolean);
+const ALLOWED_DOMAIN = (process.env.NEXT_PUBLIC_ALLOWED_DOMAIN ?? "").toLowerCase();
+
+function isEmailAllowed(email: string): boolean {
+  if (ALLOWED_EMAILS.length > 0) return ALLOWED_EMAILS.includes(email.toLowerCase());
+  if (ALLOWED_DOMAIN) return email.toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`);
+  return true;
+}
+
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
+  loginError: null,
   login: () => {},
   loginWithToken: async () => {},
   logout: () => {},
@@ -30,6 +41,7 @@ const TOKEN_KEY = "alpha_token";
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loginError, setLoginError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -53,10 +65,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Called with access token — fetch userinfo from Google
   const loginWithToken = async (accessToken: string) => {
+    setLoginError(null);
     const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     const payload = await res.json();
+    if (!isEmailAllowed(payload.email ?? "")) {
+      setLoginError("Access restricted. Your account is not authorised.");
+      return;
+    }
     const u: User = { email: payload.email, name: payload.name, picture: payload.picture };
     setUser(u);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(u));
@@ -70,7 +87,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, loginWithToken, logout }}>
+    <AuthContext.Provider value={{ user, loading, loginError, login, loginWithToken, logout }}>
       {children}
     </AuthContext.Provider>
   );

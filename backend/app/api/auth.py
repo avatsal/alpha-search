@@ -43,5 +43,9 @@ async def verify_token(
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
     email = resp.json().get("email", "")
+
+    if not settings.is_email_allowed(email):
+        raise HTTPException(status_code=403, detail="Access restricted to authorised users")
+
     _cache[token] = (email, now + _TTL)
     return email

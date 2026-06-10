@@ -20,7 +20,7 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
-  const { user, loading, loginWithToken } = useAuth();
+  const { user, loading, loginError, loginWithToken } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -88,6 +88,13 @@ export default function LoginPage() {
             Continue with Google
           </button>
         </div>
+
+        {/* Auth error */}
+        {loginError && (
+          <div className="w-full px-3 py-2 rounded-lg text-xs text-center" style={{ background: "rgba(220,38,38,0.1)", border: "1px solid rgba(220,38,38,0.3)", color: "#f87171" }}>
+            {loginError}
+          </div>
+        )}
 
         {/* Security note */}
         <div className="flex items-center gap-2 text-[11px]" style={{ color: "var(--text-muted)" }}>
