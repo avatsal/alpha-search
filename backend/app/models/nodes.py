@@ -18,6 +18,8 @@ class MFScheme(SQLModel, table=True):
     three_year_return: float
     five_year_return: float
     risk_level: str        # low, moderate, high, very-high
+    market_cap_focus: str = ""  # "large", "mid", "multi", "small", ""
+    sector_focus: str = ""      # "diversified", "banking", "IT", ""
 
 
 class Family(SQLModel, table=True):
@@ -60,6 +62,8 @@ class LegalEntity(SQLModel, table=True):
     entity_type: str       # HUF, Trust, Company
     pan: str
     description: str
+    will_registered: bool = False
+    poa_holder: str = ""
 
 
 class Holding(SQLModel, table=True):

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, User, Building2 } from "lucide-react";
+import { ArrowLeft, User, Building2, Network } from "lucide-react";
 import { useScenario } from "@/lib/context/ScenarioContext";
 import { api, type FamilyDetail } from "@/lib/api";
 import { formatCr, formatPercent, badgeForRisk, badgeForCategory, formatDate } from "@/lib/utils";
@@ -76,9 +76,19 @@ export default function FamilyDetailClient({ id }: { id: string }) {
               Onboarded: <span style={{ color: "var(--text-primary)" }}>{formatDate(family.onboarded_at)}</span>
             </p>
           </div>
-          <span className={`text-xs px-2.5 py-1 rounded-full font-medium border ${badgeForRisk(family.risk_profile)}`}>
-            {family.risk_profile}
-          </span>
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/graph/${scenario}_${id}`}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-opacity hover:opacity-80"
+              style={{ background: "var(--gold-dim)", color: "var(--gold)", border: "1px solid rgba(240,180,41,0.3)" }}
+            >
+              <Network size={12} />
+              Knowledge Graph
+            </Link>
+            <span className={`text-xs px-2.5 py-1 rounded-full font-medium border ${badgeForRisk(family.risk_profile)}`}>
+              {family.risk_profile}
+            </span>
+          </div>
         </div>
       </div>
 

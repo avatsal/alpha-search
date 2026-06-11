@@ -19,6 +19,7 @@ from app.db.session import get_session
 from app.models.audit import AuditLog, CalcAudit
 from app.models.metrics import MonthlyMetric
 from app.models.nodes import Family, Holding, Individual, LegalEntity, MFScheme
+from app.models.assets import DirectEquity, SchemeHolding
 
 router = APIRouter()
 
@@ -55,7 +56,12 @@ You are speaking to senior leadership and wealth advisors. Use a professional, c
 When citing specific figures from tool results, annotate each figure inline using [S:n] \
 notation where n is the source ref number from the sources array. \
 Example: 'Total AUM is ₹45.2 Cr [S:1] with net flows of +₹3.1 Cr [S:2].' \
-Always cite sources for every number.\
+Always cite sources for every number.
+
+For questions about a family's total exposure across all entities (individual, HUF, trust, \
+company), ALWAYS use get_family_exposure which performs look-through analysis into MF schemes. \
+When graph traversal is used, end the answer with a mention of 'View on graph →' \
+linking the user to the Knowledge Graph for that family.\
 """
 
 # ─── Tool definitions (OpenAI function-calling format) ──────────────────────
@@ -163,6 +169,41 @@ TOOLS = [
                     "n": {"type": "number", "description": "Number of top schemes to return (default 10)"},
                 },
                 "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_family_exposure",
+            "description": (
+                "Get total exposure of a family to a specific market cap category (large/mid/small cap) "
+                "or sector, aggregated across ALL entities (individual, HUF, trust) with MF look-through. "
+                "Use this for questions like 'total mid-cap exposure' or 'total IT sector exposure'."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "family_slug": {
+                        "type": "string",
+                        "description": (
+                            "Family slug without scenario prefix. "
+                            "Boutique: mehta, kapoor, sharma, agarwal, singhania, malhotra, patel, gupta, joshi, bhatia. "
+                            "Ultra HNI: oberoi. "
+                            "Growth: nair, reddy, iyer, bhattacharya, menon, rao. "
+                            "Stressed: varma, khanna, pillai, choudhary, murthy, wadia."
+                        ),
+                    },
+                    "dimension": {
+                        "type": "string",
+                        "enum": ["market_cap", "sector"],
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "e.g. 'mid', 'large', 'small' for market_cap or sector name like 'IT', 'Banking'",
+                    },
+                },
+                "required": ["family_slug", "dimension", "value"],
             },
         },
     },

@@ -2,10 +2,15 @@
 Seed data for all 4 demo scenarios.
 Run once on startup; skips if data already exists.
 """
+import json
 from sqlmodel import Session, select
 from app.models.nodes import MFScheme, Family, Individual, LegalEntity, Holding
 from app.models.edges import Relationship
 from app.models.metrics import MonthlyMetric, ScenarioMeta
+from app.models.assets import (
+    DirectEquity, PMS, AIF, FixedDeposit, Insurance, SchemeHolding, Goal
+)
+from app.models.graph import GraphNode, GraphEdge
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -29,103 +34,139 @@ SCHEMES = [
     MFScheme(id="hdfc-flexi-cap", name="HDFC Flexi Cap Fund Direct Growth", short_name="HDFC Flexi Cap",
              amc="HDFC AMC", category="equity", subcategory="Flexi Cap", nav=1845.20,
              advisory_fee_rate=0.65, benchmark_index="NIFTY 500 TRI",
-             one_year_return=22.4, three_year_return=18.6, five_year_return=21.2, risk_level="very-high"),
+             one_year_return=22.4, three_year_return=18.6, five_year_return=21.2, risk_level="very-high",
+             market_cap_focus="multi", sector_focus="diversified"),
     MFScheme(id="hdfc-nifty50-index", name="HDFC Nifty 50 Index Fund Direct Growth", short_name="HDFC Nifty 50 Index",
              amc="HDFC AMC", category="index", subcategory="Large Cap Index", nav=52.40,
              advisory_fee_rate=0.10, benchmark_index="NIFTY 50 TRI",
-             one_year_return=18.2, three_year_return=15.4, five_year_return=17.8, risk_level="high"),
+             one_year_return=18.2, three_year_return=15.4, five_year_return=17.8, risk_level="high",
+             market_cap_focus="large", sector_focus="diversified"),
     MFScheme(id="hdfc-short-term-debt", name="HDFC Short Term Debt Fund Direct Growth", short_name="HDFC Short Term Debt",
              amc="HDFC AMC", category="debt", subcategory="Short Duration", nav=28.40,
              advisory_fee_rate=0.25, benchmark_index="NIFTY Short Duration Debt Index",
-             one_year_return=7.4, three_year_return=6.8, five_year_return=7.2, risk_level="low"),
+             one_year_return=7.4, three_year_return=6.8, five_year_return=7.2, risk_level="low",
+             market_cap_focus="", sector_focus=""),
     MFScheme(id="hdfc-corporate-bond", name="HDFC Corporate Bond Fund Direct Growth", short_name="HDFC Corporate Bond",
              amc="HDFC AMC", category="debt", subcategory="Corporate Bond", nav=32.15,
              advisory_fee_rate=0.25, benchmark_index="NIFTY Corporate Bond Index",
-             one_year_return=8.1, three_year_return=7.2, five_year_return=7.8, risk_level="low"),
+             one_year_return=8.1, three_year_return=7.2, five_year_return=7.8, risk_level="low",
+             market_cap_focus="", sector_focus=""),
     MFScheme(id="sbi-bluechip", name="SBI Bluechip Fund Direct Growth", short_name="SBI Bluechip",
              amc="SBI Mutual Fund", category="equity", subcategory="Large Cap", nav=78.35,
              advisory_fee_rate=0.65, benchmark_index="S&P BSE 100 TRI",
-             one_year_return=19.8, three_year_return=16.4, five_year_return=18.9, risk_level="high"),
+             one_year_return=19.8, three_year_return=16.4, five_year_return=18.9, risk_level="high",
+             market_cap_focus="large", sector_focus="diversified"),
     MFScheme(id="sbi-equity-hybrid", name="SBI Equity Hybrid Fund Direct Growth", short_name="SBI Equity Hybrid",
              amc="SBI Mutual Fund", category="hybrid", subcategory="Equity Hybrid", nav=258.90,
              advisory_fee_rate=0.50, benchmark_index="CRISIL Hybrid 35+65 Aggressive Index",
-             one_year_return=16.4, three_year_return=14.2, five_year_return=16.8, risk_level="high"),
+             one_year_return=16.4, three_year_return=14.2, five_year_return=16.8, risk_level="high",
+             market_cap_focus="multi", sector_focus="diversified"),
     MFScheme(id="sbi-liquid", name="SBI Liquid Fund Direct Growth", short_name="SBI Liquid",
              amc="SBI Mutual Fund", category="liquid", subcategory="Liquid", nav=3892.10,
              advisory_fee_rate=0.05, benchmark_index="NIFTY Liquid Index",
-             one_year_return=7.1, three_year_return=6.4, five_year_return=6.2, risk_level="low"),
+             one_year_return=7.1, three_year_return=6.4, five_year_return=6.2, risk_level="low",
+             market_cap_focus="", sector_focus=""),
     MFScheme(id="mirae-large-cap", name="Mirae Asset Large Cap Fund Direct Growth", short_name="Mirae Asset Large Cap",
              amc="Mirae Asset", category="equity", subcategory="Large Cap", nav=128.70,
              advisory_fee_rate=0.65, benchmark_index="NIFTY 100 TRI",
-             one_year_return=21.2, three_year_return=17.8, five_year_return=20.4, risk_level="high"),
+             one_year_return=21.2, three_year_return=17.8, five_year_return=20.4, risk_level="high",
+             market_cap_focus="large", sector_focus="diversified"),
     MFScheme(id="mirae-emerging-bluechip", name="Mirae Asset Emerging Bluechip Direct Growth", short_name="Mirae Emerging Bluechip",
              amc="Mirae Asset", category="equity", subcategory="Large & Mid Cap", nav=145.80,
              advisory_fee_rate=0.65, benchmark_index="NIFTY Large Midcap 250 TRI",
-             one_year_return=24.6, three_year_return=20.4, five_year_return=22.8, risk_level="very-high"),
+             one_year_return=24.6, three_year_return=20.4, five_year_return=22.8, risk_level="very-high",
+             market_cap_focus="multi", sector_focus="diversified"),
     MFScheme(id="mirae-tax-saver", name="Mirae Asset Tax Saver Fund Direct Growth", short_name="Mirae Asset ELSS",
              amc="Mirae Asset", category="elss", subcategory="ELSS", nav=38.90,
              advisory_fee_rate=0.60, benchmark_index="NIFTY 500 TRI",
-             one_year_return=22.1, three_year_return=18.2, five_year_return=20.8, risk_level="very-high"),
+             one_year_return=22.1, three_year_return=18.2, five_year_return=20.8, risk_level="very-high",
+             market_cap_focus="multi", sector_focus="diversified"),
     MFScheme(id="axis-midcap", name="Axis Midcap Fund Direct Growth", short_name="Axis Midcap",
              amc="Axis AMC", category="equity", subcategory="Mid Cap", nav=98.45,
              advisory_fee_rate=0.65, benchmark_index="NIFTY Midcap 150 TRI",
-             one_year_return=28.4, three_year_return=22.6, five_year_return=25.4, risk_level="very-high"),
+             one_year_return=28.4, three_year_return=22.6, five_year_return=25.4, risk_level="very-high",
+             market_cap_focus="mid", sector_focus="diversified"),
     MFScheme(id="axis-small-cap", name="Axis Small Cap Fund Direct Growth", short_name="Axis Small Cap",
              amc="Axis AMC", category="equity", subcategory="Small Cap", nav=112.30,
              advisory_fee_rate=0.65, benchmark_index="NIFTY Smallcap 250 TRI",
-             one_year_return=32.8, three_year_return=26.4, five_year_return=29.2, risk_level="very-high"),
+             one_year_return=32.8, three_year_return=26.4, five_year_return=29.2, risk_level="very-high",
+             market_cap_focus="small", sector_focus="diversified"),
     MFScheme(id="axis-esg", name="Axis ESG Equity Fund Direct Growth", short_name="Axis ESG Equity",
              amc="Axis AMC", category="equity", subcategory="Thematic / ESG", nav=24.50,
              advisory_fee_rate=0.60, benchmark_index="NIFTY 100 ESG TRI",
-             one_year_return=18.6, three_year_return=15.8, five_year_return=17.4, risk_level="high"),
+             one_year_return=18.6, three_year_return=15.8, five_year_return=17.4, risk_level="high",
+             market_cap_focus="large", sector_focus="diversified"),
     MFScheme(id="kotak-emerging-equity", name="Kotak Emerging Equity Fund Direct Growth", short_name="Kotak Emerging Equity",
              amc="Kotak AMC", category="equity", subcategory="Mid Cap", nav=168.90,
              advisory_fee_rate=0.65, benchmark_index="NIFTY Midcap 150 TRI",
-             one_year_return=27.2, three_year_return=22.0, five_year_return=24.8, risk_level="very-high"),
+             one_year_return=27.2, three_year_return=22.0, five_year_return=24.8, risk_level="very-high",
+             market_cap_focus="mid", sector_focus="diversified"),
     MFScheme(id="kotak-corporate-bond", name="Kotak Corporate Bond Fund Direct Growth", short_name="Kotak Corporate Bond",
              amc="Kotak AMC", category="debt", subcategory="Corporate Bond", nav=3548.20,
              advisory_fee_rate=0.25, benchmark_index="NIFTY Corporate Bond Index",
-             one_year_return=8.4, three_year_return=7.4, five_year_return=7.9, risk_level="low"),
+             one_year_return=8.4, three_year_return=7.4, five_year_return=7.9, risk_level="low",
+             market_cap_focus="", sector_focus=""),
     MFScheme(id="icici-balanced-advantage", name="ICICI Pru Balanced Advantage Direct Growth", short_name="ICICI BAF",
              amc="ICICI Prudential", category="hybrid", subcategory="Balanced Advantage", nav=68.90,
              advisory_fee_rate=0.50, benchmark_index="CRISIL Hybrid 50+50 Moderate Index",
-             one_year_return=14.8, three_year_return=12.6, five_year_return=14.4, risk_level="moderate"),
+             one_year_return=14.8, three_year_return=12.6, five_year_return=14.4, risk_level="moderate",
+             market_cap_focus="multi", sector_focus="diversified"),
     MFScheme(id="icici-value-discovery", name="ICICI Pru Value Discovery Direct Growth", short_name="ICICI Value Discovery",
              amc="ICICI Prudential", category="equity", subcategory="Value", nav=428.50,
              advisory_fee_rate=0.65, benchmark_index="NIFTY 500 Value 50 TRI",
-             one_year_return=25.4, three_year_return=20.8, five_year_return=23.6, risk_level="very-high"),
+             one_year_return=25.4, three_year_return=20.8, five_year_return=23.6, risk_level="very-high",
+             market_cap_focus="multi", sector_focus="diversified"),
     MFScheme(id="icici-nifty-next50", name="ICICI Pru Nifty Next 50 Index Direct Growth", short_name="ICICI Nifty Next 50",
              amc="ICICI Prudential", category="index", subcategory="Large Cap Index", nav=58.70,
              advisory_fee_rate=0.10, benchmark_index="NIFTY Next 50 TRI",
-             one_year_return=26.2, three_year_return=18.4, five_year_return=20.6, risk_level="high"),
+             one_year_return=26.2, three_year_return=18.4, five_year_return=20.6, risk_level="high",
+             market_cap_focus="large", sector_focus="diversified"),
     MFScheme(id="parag-parikh-flexi-cap", name="Parag Parikh Flexi Cap Direct Growth", short_name="PPFAS Flexi Cap",
              amc="PPFAS AMC", category="equity", subcategory="Flexi Cap", nav=89.25,
              advisory_fee_rate=0.65, benchmark_index="NIFTY 500 TRI",
-             one_year_return=20.8, three_year_return=17.4, five_year_return=19.8, risk_level="very-high"),
+             one_year_return=20.8, three_year_return=17.4, five_year_return=19.8, risk_level="very-high",
+             market_cap_focus="multi", sector_focus="diversified"),
     MFScheme(id="nippon-growth", name="Nippon India Growth Direct Growth", short_name="Nippon India Growth",
              amc="Nippon India", category="equity", subcategory="Mid Cap", nav=4275.80,
              advisory_fee_rate=0.65, benchmark_index="NIFTY Midcap 150 TRI",
-             one_year_return=29.6, three_year_return=24.2, five_year_return=26.8, risk_level="very-high"),
+             one_year_return=29.6, three_year_return=24.2, five_year_return=26.8, risk_level="very-high",
+             market_cap_focus="mid", sector_focus="diversified"),
     MFScheme(id="uti-nifty50-index", name="UTI Nifty 50 Index Direct Growth", short_name="UTI Nifty 50 Index",
              amc="UTI AMC", category="index", subcategory="Large Cap Index", nav=145.30,
              advisory_fee_rate=0.10, benchmark_index="NIFTY 50 TRI",
-             one_year_return=18.4, three_year_return=15.6, five_year_return=18.0, risk_level="high"),
+             one_year_return=18.4, three_year_return=15.6, five_year_return=18.0, risk_level="high",
+             market_cap_focus="large", sector_focus="diversified"),
     MFScheme(id="dsp-midcap", name="DSP Midcap Direct Growth", short_name="DSP Midcap",
              amc="DSP Mutual Fund", category="equity", subcategory="Mid Cap", nav=192.40,
              advisory_fee_rate=0.65, benchmark_index="NIFTY Midcap 150 TRI",
-             one_year_return=26.8, three_year_return=21.4, five_year_return=23.8, risk_level="very-high"),
+             one_year_return=26.8, three_year_return=21.4, five_year_return=23.8, risk_level="very-high",
+             market_cap_focus="mid", sector_focus="diversified"),
     MFScheme(id="franklin-prima", name="Franklin India Prima Direct Growth", short_name="Franklin India Prima",
              amc="Franklin Templeton", category="equity", subcategory="Mid Cap", nav=2485.30,
              advisory_fee_rate=0.65, benchmark_index="NIFTY Midcap 150 TRI",
-             one_year_return=28.0, three_year_return=22.8, five_year_return=25.2, risk_level="very-high"),
+             one_year_return=28.0, three_year_return=22.8, five_year_return=25.2, risk_level="very-high",
+             market_cap_focus="mid", sector_focus="diversified"),
     MFScheme(id="pgim-midcap", name="PGIM India Midcap Opportunities Direct Growth", short_name="PGIM Midcap",
              amc="PGIM India", category="equity", subcategory="Mid Cap", nav=55.80,
              advisory_fee_rate=0.65, benchmark_index="NIFTY Midcap 150 TRI",
-             one_year_return=30.4, three_year_return=24.6, five_year_return=27.4, risk_level="very-high"),
+             one_year_return=30.4, three_year_return=24.6, five_year_return=27.4, risk_level="very-high",
+             market_cap_focus="mid", sector_focus="diversified"),
     MFScheme(id="quant-active", name="Quant Active Fund Direct Growth", short_name="Quant Active",
              amc="Quant AMC", category="equity", subcategory="Multi Cap", nav=562.80,
              advisory_fee_rate=0.65, benchmark_index="NIFTY 500 Multicap 50:25:25 TRI",
-             one_year_return=34.2, three_year_return=28.6, five_year_return=31.4, risk_level="very-high"),
+             one_year_return=34.2, three_year_return=28.6, five_year_return=31.4, risk_level="very-high",
+             market_cap_focus="multi", sector_focus="diversified"),
+    # Additional MF schemes needed for Sharma HUF mid-cap holdings
+    MFScheme(id="mirae-mid-cap", name="Mirae Asset Mid Cap Fund Direct Growth", short_name="Mirae Asset Mid Cap",
+             amc="Mirae Asset", category="equity", subcategory="Mid Cap", nav=68.00,
+             advisory_fee_rate=0.65, benchmark_index="NIFTY Midcap 150 TRI",
+             one_year_return=26.4, three_year_return=21.8, five_year_return=24.2, risk_level="very-high",
+             market_cap_focus="mid", sector_focus="diversified"),
+    MFScheme(id="sbi-magnum-mid-cap", name="SBI Magnum Mid Cap Direct Growth", short_name="SBI Magnum Mid Cap",
+             amc="SBI Mutual Fund", category="equity", subcategory="Mid Cap", nav=62.00,
+             advisory_fee_rate=0.65, benchmark_index="NIFTY Midcap 150 TRI",
+             one_year_return=25.8, three_year_return=20.4, five_year_return=23.6, risk_level="very-high",
+             market_cap_focus="mid", sector_focus="diversified"),
 ]
 
 
@@ -352,11 +393,14 @@ def _ultra_entities():
     fid = f"{S}_oberoi"
     return [
         LegalEntity(id=f"{S}_huf", scenario=S, family_id=fid, name="Oberoi Family HUF",
-                    entity_type="HUF", pan="AAOPH5555E", description="Joint Hindu family corpus — Jai as Karta"),
+                    entity_type="HUF", pan="AAOPH5555E", description="Joint Hindu family corpus — Jai as Karta",
+                    will_registered=True, poa_holder="Rohan Oberoi"),
         LegalEntity(id=f"{S}_trust", scenario=S, family_id=fid, name="Oberoi Welfare Trust",
-                    entity_type="Trust", pan="AAOPT6666F", description="Family trust — Jai & Priti as trustees, children as beneficiaries"),
+                    entity_type="Trust", pan="AAOPT6666F", description="Family trust — Jai & Priti as trustees, children as beneficiaries",
+                    will_registered=True, poa_holder="Rohan Oberoi"),
         LegalEntity(id=f"{S}_pvt", scenario=S, family_id=fid, name="Oberoi Investments Pvt Ltd",
-                    entity_type="Company", pan="AAOPI7777G", description="Investment holding company — 100% family owned"),
+                    entity_type="Company", pan="AAOPI7777G", description="Investment holding company — 100% family owned",
+                    will_registered=False, poa_holder=""),
     ]
 
 
@@ -711,22 +755,542 @@ SCENARIO_META = [
 # MAIN SEED FUNCTION
 # ─────────────────────────────────────────────────────────────────────────────
 
+# ─────────────────────────────────────────────────────────────────────────────
+# SCHEME HOLDINGS  (MF look-through top stocks, shared across scenarios)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _scheme_holdings():
+    """Top-5 stocks per MF scheme for look-through exposure analysis."""
+    return [
+        # HDFC Flexi Cap — multi-cap, diversified
+        SchemeHolding(scheme_id="hdfc-flexi-cap", ticker="RELIANCE", company_name="Reliance Industries", sector="Energy", market_cap_category="large", weight_pct=9.2),
+        SchemeHolding(scheme_id="hdfc-flexi-cap", ticker="HDFCBANK", company_name="HDFC Bank", sector="Banking", market_cap_category="large", weight_pct=8.1),
+        SchemeHolding(scheme_id="hdfc-flexi-cap", ticker="INFY", company_name="Infosys", sector="IT", market_cap_category="large", weight_pct=6.4),
+        SchemeHolding(scheme_id="hdfc-flexi-cap", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=4.2),
+        SchemeHolding(scheme_id="hdfc-flexi-cap", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=3.8),
+        # HDFC Nifty 50 — large cap index
+        SchemeHolding(scheme_id="hdfc-nifty50-index", ticker="RELIANCE", company_name="Reliance Industries", sector="Energy", market_cap_category="large", weight_pct=9.8),
+        SchemeHolding(scheme_id="hdfc-nifty50-index", ticker="HDFCBANK", company_name="HDFC Bank", sector="Banking", market_cap_category="large", weight_pct=8.6),
+        SchemeHolding(scheme_id="hdfc-nifty50-index", ticker="INFY", company_name="Infosys", sector="IT", market_cap_category="large", weight_pct=6.2),
+        SchemeHolding(scheme_id="hdfc-nifty50-index", ticker="TCS", company_name="Tata Consultancy Services", sector="IT", market_cap_category="large", weight_pct=5.8),
+        SchemeHolding(scheme_id="hdfc-nifty50-index", ticker="ICICIBANK", company_name="ICICI Bank", sector="Banking", market_cap_category="large", weight_pct=5.4),
+        # SBI Bluechip — large cap
+        SchemeHolding(scheme_id="sbi-bluechip", ticker="RELIANCE", company_name="Reliance Industries", sector="Energy", market_cap_category="large", weight_pct=9.1),
+        SchemeHolding(scheme_id="sbi-bluechip", ticker="HDFCBANK", company_name="HDFC Bank", sector="Banking", market_cap_category="large", weight_pct=7.8),
+        SchemeHolding(scheme_id="sbi-bluechip", ticker="INFY", company_name="Infosys", sector="IT", market_cap_category="large", weight_pct=6.1),
+        SchemeHolding(scheme_id="sbi-bluechip", ticker="TCS", company_name="Tata Consultancy Services", sector="IT", market_cap_category="large", weight_pct=5.5),
+        SchemeHolding(scheme_id="sbi-bluechip", ticker="ICICIBANK", company_name="ICICI Bank", sector="Banking", market_cap_category="large", weight_pct=5.2),
+        # Mirae Asset Large Cap — large cap
+        SchemeHolding(scheme_id="mirae-large-cap", ticker="RELIANCE", company_name="Reliance Industries", sector="Energy", market_cap_category="large", weight_pct=9.4),
+        SchemeHolding(scheme_id="mirae-large-cap", ticker="HDFCBANK", company_name="HDFC Bank", sector="Banking", market_cap_category="large", weight_pct=8.2),
+        SchemeHolding(scheme_id="mirae-large-cap", ticker="INFY", company_name="Infosys", sector="IT", market_cap_category="large", weight_pct=6.8),
+        SchemeHolding(scheme_id="mirae-large-cap", ticker="TCS", company_name="Tata Consultancy Services", sector="IT", market_cap_category="large", weight_pct=5.9),
+        SchemeHolding(scheme_id="mirae-large-cap", ticker="ICICIBANK", company_name="ICICI Bank", sector="Banking", market_cap_category="large", weight_pct=5.3),
+        # Mirae Emerging Bluechip — large & mid cap
+        SchemeHolding(scheme_id="mirae-emerging-bluechip", ticker="RELIANCE", company_name="Reliance Industries", sector="Energy", market_cap_category="large", weight_pct=6.4),
+        SchemeHolding(scheme_id="mirae-emerging-bluechip", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=5.8),
+        SchemeHolding(scheme_id="mirae-emerging-bluechip", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=5.2),
+        SchemeHolding(scheme_id="mirae-emerging-bluechip", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=4.8),
+        SchemeHolding(scheme_id="mirae-emerging-bluechip", ticker="WHIRLPOOL", company_name="Whirlpool of India", sector="Consumer", market_cap_category="mid", weight_pct=4.4),
+        # Axis Midcap — mid cap
+        SchemeHolding(scheme_id="axis-midcap", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=7.2),
+        SchemeHolding(scheme_id="axis-midcap", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=6.8),
+        SchemeHolding(scheme_id="axis-midcap", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=6.4),
+        SchemeHolding(scheme_id="axis-midcap", ticker="CROMPTON", company_name="Crompton Greaves Consumer", sector="Consumer", market_cap_category="mid", weight_pct=5.6),
+        SchemeHolding(scheme_id="axis-midcap", ticker="POLYCAB", company_name="Polycab India", sector="Industrial", market_cap_category="mid", weight_pct=5.2),
+        # Kotak Emerging Equity — mid cap
+        SchemeHolding(scheme_id="kotak-emerging-equity", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=6.9),
+        SchemeHolding(scheme_id="kotak-emerging-equity", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=6.4),
+        SchemeHolding(scheme_id="kotak-emerging-equity", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=5.8),
+        SchemeHolding(scheme_id="kotak-emerging-equity", ticker="POLYCAB", company_name="Polycab India", sector="Industrial", market_cap_category="mid", weight_pct=5.2),
+        SchemeHolding(scheme_id="kotak-emerging-equity", ticker="CROMPTON", company_name="Crompton Greaves Consumer", sector="Consumer", market_cap_category="mid", weight_pct=4.8),
+        # Nippon India Growth — mid cap
+        SchemeHolding(scheme_id="nippon-growth", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=7.4),
+        SchemeHolding(scheme_id="nippon-growth", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=6.8),
+        SchemeHolding(scheme_id="nippon-growth", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=6.2),
+        SchemeHolding(scheme_id="nippon-growth", ticker="CROMPTON", company_name="Crompton Greaves Consumer", sector="Consumer", market_cap_category="mid", weight_pct=5.4),
+        SchemeHolding(scheme_id="nippon-growth", ticker="POLYCAB", company_name="Polycab India", sector="Industrial", market_cap_category="mid", weight_pct=5.0),
+        # DSP Midcap
+        SchemeHolding(scheme_id="dsp-midcap", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=7.1),
+        SchemeHolding(scheme_id="dsp-midcap", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=6.4),
+        SchemeHolding(scheme_id="dsp-midcap", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=5.9),
+        SchemeHolding(scheme_id="dsp-midcap", ticker="POLYCAB", company_name="Polycab India", sector="Industrial", market_cap_category="mid", weight_pct=5.3),
+        SchemeHolding(scheme_id="dsp-midcap", ticker="WHIRLPOOL", company_name="Whirlpool of India", sector="Consumer", market_cap_category="mid", weight_pct=4.8),
+        # Franklin India Prima — mid cap
+        SchemeHolding(scheme_id="franklin-prima", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=6.8),
+        SchemeHolding(scheme_id="franklin-prima", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=6.2),
+        SchemeHolding(scheme_id="franklin-prima", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=5.6),
+        SchemeHolding(scheme_id="franklin-prima", ticker="CROMPTON", company_name="Crompton Greaves Consumer", sector="Consumer", market_cap_category="mid", weight_pct=5.1),
+        SchemeHolding(scheme_id="franklin-prima", ticker="POLYCAB", company_name="Polycab India", sector="Industrial", market_cap_category="mid", weight_pct=4.7),
+        # PGIM Midcap
+        SchemeHolding(scheme_id="pgim-midcap", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=7.8),
+        SchemeHolding(scheme_id="pgim-midcap", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=7.2),
+        SchemeHolding(scheme_id="pgim-midcap", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=6.4),
+        SchemeHolding(scheme_id="pgim-midcap", ticker="POLYCAB", company_name="Polycab India", sector="Industrial", market_cap_category="mid", weight_pct=5.8),
+        SchemeHolding(scheme_id="pgim-midcap", ticker="CROMPTON", company_name="Crompton Greaves Consumer", sector="Consumer", market_cap_category="mid", weight_pct=5.2),
+        # Quant Active — multi cap
+        SchemeHolding(scheme_id="quant-active", ticker="RELIANCE", company_name="Reliance Industries", sector="Energy", market_cap_category="large", weight_pct=8.4),
+        SchemeHolding(scheme_id="quant-active", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=6.2),
+        SchemeHolding(scheme_id="quant-active", ticker="HDFCBANK", company_name="HDFC Bank", sector="Banking", market_cap_category="large", weight_pct=5.8),
+        SchemeHolding(scheme_id="quant-active", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=5.4),
+        SchemeHolding(scheme_id="quant-active", ticker="POLYCAB", company_name="Polycab India", sector="Industrial", market_cap_category="mid", weight_pct=4.8),
+        # ICICI Value Discovery — multi cap
+        SchemeHolding(scheme_id="icici-value-discovery", ticker="RELIANCE", company_name="Reliance Industries", sector="Energy", market_cap_category="large", weight_pct=8.2),
+        SchemeHolding(scheme_id="icici-value-discovery", ticker="HDFCBANK", company_name="HDFC Bank", sector="Banking", market_cap_category="large", weight_pct=7.4),
+        SchemeHolding(scheme_id="icici-value-discovery", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=5.6),
+        SchemeHolding(scheme_id="icici-value-discovery", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=5.0),
+        SchemeHolding(scheme_id="icici-value-discovery", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=4.4),
+        # Parag Parikh Flexi Cap — multi cap
+        SchemeHolding(scheme_id="parag-parikh-flexi-cap", ticker="RELIANCE", company_name="Reliance Industries", sector="Energy", market_cap_category="large", weight_pct=7.8),
+        SchemeHolding(scheme_id="parag-parikh-flexi-cap", ticker="HDFCBANK", company_name="HDFC Bank", sector="Banking", market_cap_category="large", weight_pct=6.4),
+        SchemeHolding(scheme_id="parag-parikh-flexi-cap", ticker="INFY", company_name="Infosys", sector="IT", market_cap_category="large", weight_pct=5.8),
+        SchemeHolding(scheme_id="parag-parikh-flexi-cap", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=4.6),
+        SchemeHolding(scheme_id="parag-parikh-flexi-cap", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=4.2),
+        # Mirae Asset Mid Cap
+        SchemeHolding(scheme_id="mirae-mid-cap", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=7.4),
+        SchemeHolding(scheme_id="mirae-mid-cap", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=7.0),
+        SchemeHolding(scheme_id="mirae-mid-cap", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=6.6),
+        SchemeHolding(scheme_id="mirae-mid-cap", ticker="CROMPTON", company_name="Crompton Greaves Consumer", sector="Consumer", market_cap_category="mid", weight_pct=5.8),
+        SchemeHolding(scheme_id="mirae-mid-cap", ticker="POLYCAB", company_name="Polycab India", sector="Industrial", market_cap_category="mid", weight_pct=5.4),
+        # SBI Magnum Mid Cap
+        SchemeHolding(scheme_id="sbi-magnum-mid-cap", ticker="VOLTAS", company_name="Voltas", sector="Consumer", market_cap_category="mid", weight_pct=7.2),
+        SchemeHolding(scheme_id="sbi-magnum-mid-cap", ticker="TRENT", company_name="Trent", sector="Retail", market_cap_category="mid", weight_pct=6.8),
+        SchemeHolding(scheme_id="sbi-magnum-mid-cap", ticker="PERSISTENT", company_name="Persistent Systems", sector="IT", market_cap_category="mid", weight_pct=6.4),
+        SchemeHolding(scheme_id="sbi-magnum-mid-cap", ticker="WHIRLPOOL", company_name="Whirlpool of India", sector="Consumer", market_cap_category="mid", weight_pct=5.6),
+        SchemeHolding(scheme_id="sbi-magnum-mid-cap", ticker="CROMPTON", company_name="Crompton Greaves Consumer", sector="Consumer", market_cap_category="mid", weight_pct=5.0),
+    ]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOUTIQUE — SHARMA family  multi-asset data
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _boutique_sharma_entities():
+    S = "boutique"
+    fid = f"{S}_sharma"
+    return [
+        LegalEntity(id=f"{S}_sharma_huf", scenario=S, family_id=fid,
+                    name="Sharma HUF", entity_type="HUF", pan="AAVHS1234H",
+                    description="Sharma joint Hindu family — Vikram as Karta",
+                    will_registered=False, poa_holder=""),
+        LegalEntity(id=f"{S}_sharma_trust", scenario=S, family_id=fid,
+                    name="Sharma Family Trust", entity_type="Trust", pan="AAVHT5678J",
+                    description="Family trust for wealth preservation",
+                    will_registered=True, poa_holder="Vikram Sharma"),
+    ]
+
+
+def _boutique_sharma_assets():
+    """Direct equities, HUF MF holdings, AIF via trust for Sharma family."""
+    S = "boutique"
+    fid = f"{S}_sharma"
+    nav = {s.id: s.nav for s in SCHEMES}
+
+    equities = [
+        DirectEquity(id=f"{S}_sharma_eq_persistent", scenario=S, family_id=fid,
+                     holder_id=f"{S}_sharma_vikram", holder_type="individual",
+                     holder_name="Vikram Sharma",
+                     ticker="PERSISTENT", company_name="Persistent Systems",
+                     sector="IT", market_cap_category="mid",
+                     quantity=200, avg_cost=4200.0, ltp=5800.0,
+                     invested_amount=0.84, current_value=1.16),
+        DirectEquity(id=f"{S}_sharma_eq_voltas", scenario=S, family_id=fid,
+                     holder_id=f"{S}_sharma_vikram", holder_type="individual",
+                     holder_name="Vikram Sharma",
+                     ticker="VOLTAS", company_name="Voltas",
+                     sector="Consumer", market_cap_category="mid",
+                     quantity=500, avg_cost=850.0, ltp=1250.0,
+                     invested_amount=0.43, current_value=0.625),
+        DirectEquity(id=f"{S}_sharma_eq_trent", scenario=S, family_id=fid,
+                     holder_id=f"{S}_sharma_vikram", holder_type="individual",
+                     holder_name="Vikram Sharma",
+                     ticker="TRENT", company_name="Trent",
+                     sector="Retail", market_cap_category="mid",
+                     quantity=300, avg_cost=1200.0, ltp=1980.0,
+                     invested_amount=0.36, current_value=0.594),
+    ]
+
+    # HUF holds 2 MF scheme holdings
+    huf_holdings = [
+        Holding(id="bh001", scenario=S, family_id=fid,
+                holder_id=f"{S}_sharma_huf", holder_type="legal_entity",
+                holder_name="Sharma HUF",
+                scheme_id="mirae-mid-cap", folio_number="SH001001",
+                units=round((1.22 * 1e7) / nav["mirae-mid-cap"], 2),
+                avg_cost_nav=45.0, invested_amount=0.81, current_value=1.22,
+                xirr=16.8, sip_amount=0, since="2022-04-01"),
+        Holding(id="bh002", scenario=S, family_id=fid,
+                holder_id=f"{S}_sharma_huf", holder_type="legal_entity",
+                holder_name="Sharma HUF",
+                scheme_id="sbi-magnum-mid-cap", folio_number="SH001002",
+                units=round((1.36 * 1e7) / nav["sbi-magnum-mid-cap"], 2),
+                avg_cost_nav=38.0, invested_amount=0.84, current_value=1.36,
+                xirr=15.4, sip_amount=0, since="2022-06-01"),
+    ]
+
+    # Trust holds AIF
+    aif = [
+        AIF(id=f"{S}_sharma_aif_edelweiss", scenario=S, family_id=fid,
+            holder_id=f"{S}_sharma_trust", holder_name="Sharma Family Trust",
+            fund_name="Edelweiss Cat II AIF",
+            category="Cat II",
+            commitment=5.0, drawn_down=3.5, current_value=4.2,
+            vintage_year=2021, provenance="statement_fed"),
+    ]
+
+    return equities, huf_holdings, aif
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# BOUTIQUE — MEHTA family  multi-asset data
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _boutique_mehta_assets():
+    S = "boutique"
+    fid = f"{S}_mehta"
+
+    pms = [
+        PMS(id=f"{S}_mehta_pms_motilal", scenario=S, family_id=fid,
+            holder_id=f"{S}_mehta_rajesh", holder_name="Rajesh Mehta",
+            provider="Motilal Oswal PMS", strategy="Value Strategy",
+            invested_amount=8.0, current_value=11.2,
+            inception_date="2021-04-01", latest_nav_date="2026-05-31",
+            xirr=18.5, provenance="statement_fed"),
+    ]
+
+    fds = [
+        FixedDeposit(id=f"{S}_mehta_fd_hdfc", scenario=S, family_id=fid,
+                     holder_id=f"{S}_mehta_rajesh", holder_name="Rajesh Mehta",
+                     bank="HDFC Bank", fd_type="Bank FD",
+                     principal=3.0, rate=7.1, maturity_date="2026-08-15",
+                     current_value=3.12, days_to_maturity=65),
+        FixedDeposit(id=f"{S}_mehta_fd_icici_corp", scenario=S, family_id=fid,
+                     holder_id=f"{S}_mehta_rajesh", holder_name="Rajesh Mehta",
+                     bank="ICICI Bank", fd_type="Corporate FD",
+                     principal=2.0, rate=8.2, maturity_date="2026-07-30",
+                     current_value=2.09, days_to_maturity=49),
+    ]
+
+    insurance = [
+        Insurance(id=f"{S}_mehta_ins_lic", scenario=S, family_id=fid,
+                  holder_id=f"{S}_mehta_rajesh", holder_name="Rajesh Mehta",
+                  insurer="LIC", policy_type="Term",
+                  sum_assured=5.0, annual_premium=0.048,
+                  nominee="", premium_due_date="2026-09-01"),
+    ]
+
+    return pms, fds, insurance
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# ULTRA HNI — OBEROI family  multi-asset data
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _ultra_oberoi_assets():
+    S = "ultra_hni"
+    fid = f"{S}_oberoi"
+
+    equities = [
+        DirectEquity(id=f"{S}_oberoi_eq_reliance", scenario=S, family_id=fid,
+                     holder_id=f"{S}_jai", holder_type="individual", holder_name="Jai Oberoi",
+                     ticker="RELIANCE", company_name="Reliance Industries",
+                     sector="Energy", market_cap_category="large",
+                     quantity=10000, avg_cost=2200.0, ltp=3100.0,
+                     invested_amount=22.0, current_value=31.0),
+        DirectEquity(id=f"{S}_oberoi_eq_hdfcbank", scenario=S, family_id=fid,
+                     holder_id=f"{S}_jai", holder_type="individual", holder_name="Jai Oberoi",
+                     ticker="HDFCBANK", company_name="HDFC Bank",
+                     sector="Banking", market_cap_category="large",
+                     quantity=15000, avg_cost=1480.0, ltp=1920.0,
+                     invested_amount=22.2, current_value=28.8),
+        DirectEquity(id=f"{S}_oberoi_eq_persistent", scenario=S, family_id=fid,
+                     holder_id=f"{S}_rohan", holder_type="individual", holder_name="Rohan Oberoi",
+                     ticker="PERSISTENT", company_name="Persistent Systems",
+                     sector="IT", market_cap_category="mid",
+                     quantity=5000, avg_cost=3800.0, ltp=5800.0,
+                     invested_amount=19.0, current_value=29.0),
+        DirectEquity(id=f"{S}_oberoi_eq_trent", scenario=S, family_id=fid,
+                     holder_id=f"{S}_rohan", holder_type="individual", holder_name="Rohan Oberoi",
+                     ticker="TRENT", company_name="Trent",
+                     sector="Retail", market_cap_category="mid",
+                     quantity=8000, avg_cost=1100.0, ltp=1980.0,
+                     invested_amount=8.8, current_value=15.84),
+        DirectEquity(id=f"{S}_oberoi_eq_polycab", scenario=S, family_id=fid,
+                     holder_id=f"{S}_rohan", holder_type="individual", holder_name="Rohan Oberoi",
+                     ticker="POLYCAB", company_name="Polycab India",
+                     sector="Industrial", market_cap_category="mid",
+                     quantity=3000, avg_cost=3200.0, ltp=5400.0,
+                     invested_amount=9.6, current_value=16.2),
+    ]
+
+    pms = [
+        PMS(id=f"{S}_oberoi_pms_motilal", scenario=S, family_id=fid,
+            holder_id=f"{S}_jai", holder_name="Jai Oberoi",
+            provider="Motilal Oswal PMS", strategy="Value Strategy",
+            invested_amount=80.0, current_value=112.0,
+            inception_date="2017-06-01", latest_nav_date="2026-05-31",
+            xirr=16.8, provenance="statement_fed"),
+        PMS(id=f"{S}_oberoi_pms_avendus", scenario=S, family_id=fid,
+            holder_id=f"{S}_rohan", holder_name="Rohan Oberoi",
+            provider="Avendus PMS", strategy="Emerging Leaders",
+            invested_amount=60.0, current_value=94.2,
+            inception_date="2020-01-01", latest_nav_date="2026-05-31",
+            xirr=22.4, provenance="statement_fed"),
+    ]
+
+    aif = [
+        AIF(id=f"{S}_oberoi_aif_cat3", scenario=S, family_id=fid,
+            holder_id=f"{S}_pvt", holder_name="Oberoi Investments Pvt Ltd",
+            fund_name="Edelweiss Cat III AIF — Absolute Return",
+            category="Cat III",
+            commitment=100.0, drawn_down=80.0, current_value=104.8,
+            vintage_year=2022, provenance="statement_fed"),
+    ]
+
+    fds = [
+        FixedDeposit(id=f"{S}_oberoi_fd_sbi", scenario=S, family_id=fid,
+                     holder_id=f"{S}_jai", holder_name="Jai Oberoi",
+                     bank="SBI", fd_type="Bank FD",
+                     principal=50.0, rate=7.25, maturity_date="2026-07-15",
+                     current_value=51.8, days_to_maturity=33),
+        FixedDeposit(id=f"{S}_oberoi_fd_icici", scenario=S, family_id=fid,
+                     holder_id=f"{S}_priti", holder_name="Priti Oberoi",
+                     bank="ICICI Bank", fd_type="Bank FD",
+                     principal=40.0, rate=7.1, maturity_date="2026-08-01",
+                     current_value=41.4, days_to_maturity=50),
+    ]
+
+    insurance = [
+        Insurance(id=f"{S}_oberoi_ins_term", scenario=S, family_id=fid,
+                  holder_id=f"{S}_jai", holder_name="Jai Oberoi",
+                  insurer="LIC", policy_type="Term",
+                  sum_assured=50.0, annual_premium=0.48,
+                  nominee="", premium_due_date="2026-09-15"),
+    ]
+
+    return equities, pms, aif, fds, insurance
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# GOALS
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _goals():
+    S = "boutique"
+    return [
+        Goal(id=f"{S}_sharma_goal_retirement", scenario=S, family_id=f"{S}_sharma",
+             name="Retirement 2035", target_amount=50.0,
+             target_date="2035-01-01", current_value=22.0,
+             status="on_track",
+             linked_asset_ids=json.dumps(["b021", "b022", "b023", "b024", "b025"])),
+        Goal(id=f"{S}_mehta_goal_education", scenario=S, family_id=f"{S}_mehta",
+             name="Education — Aryan (2028)", target_amount=5.0,
+             target_date="2028-06-01", current_value=2.8,
+             status="at_risk",
+             linked_asset_ids=json.dumps(["b007", "boutique_mehta_fd_hdfc"])),
+    ]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# GRAPH NODES + EDGES — Boutique Sharma & Ultra HNI Oberoi
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _sharma_graph(equities: list, huf_holdings: list, aif_list: list):
+    S = "boutique"
+    fid = f"{S}_sharma"
+    nodes = []
+    edges = []
+
+    # Family node
+    nodes.append(GraphNode(id=fid, scenario=S, family_id=fid,
+                           node_type="family", label="Sharma Family",
+                           properties=json.dumps({"aum": "38.2 Cr", "city": "Pune"})))
+    # Individuals
+    nodes.append(GraphNode(id=f"{S}_sharma_vikram", scenario=S, family_id=fid,
+                           node_type="individual", label="Vikram Sharma",
+                           properties=json.dumps({"relation": "Primary", "age": 45})))
+    nodes.append(GraphNode(id=f"{S}_sharma_neha", scenario=S, family_id=fid,
+                           node_type="individual", label="Neha Sharma",
+                           properties=json.dumps({"relation": "Spouse", "age": 42})))
+    # Legal entities
+    nodes.append(GraphNode(id=f"{S}_sharma_huf", scenario=S, family_id=fid,
+                           node_type="legal_entity", label="Sharma HUF",
+                           properties=json.dumps({"entity_type": "HUF", "pan": "AAVHS1234H"})))
+    nodes.append(GraphNode(id=f"{S}_sharma_trust", scenario=S, family_id=fid,
+                           node_type="legal_entity", label="Sharma Family Trust",
+                           properties=json.dumps({"entity_type": "Trust", "pan": "AAVHT5678J"})))
+
+    # Existing MF holdings (personal)
+    for hid in ["b021", "b022", "b023", "b024", "b025", "b026", "b027"]:
+        nodes.append(GraphNode(id=f"node_mf_{hid}", scenario=S, family_id=fid,
+                               node_type="holding", label=f"MF Holding {hid}",
+                               properties=json.dumps({"holding_id": hid, "asset_type": "mf"})))
+        edges.append(GraphEdge(scenario=S, family_id=fid,
+                               source_id=f"{S}_sharma_vikram", target_id=f"node_mf_{hid}",
+                               edge_type="owns", weight=1.0))
+
+    # HUF MF holdings
+    for h in huf_holdings:
+        nodes.append(GraphNode(id=f"node_mf_{h.id}", scenario=S, family_id=fid,
+                               node_type="holding", label=f"MF {h.scheme_id.replace('-', ' ').title()}",
+                               properties=json.dumps({"holding_id": h.id, "current_value": h.current_value,
+                                                       "asset_type": "mf_huf"})))
+        edges.append(GraphEdge(scenario=S, family_id=fid,
+                               source_id=f"{S}_sharma_huf", target_id=f"node_mf_{h.id}",
+                               edge_type="owns", weight=h.current_value / 2.0))
+
+    # Direct equities
+    for eq in equities:
+        nodes.append(GraphNode(id=f"node_eq_{eq.id}", scenario=S, family_id=fid,
+                               node_type="equity", label=f"{eq.ticker} ({eq.market_cap_category} cap)",
+                               properties=json.dumps({"ticker": eq.ticker, "sector": eq.sector,
+                                                       "market_cap": eq.market_cap_category,
+                                                       "current_value": eq.current_value})))
+        edges.append(GraphEdge(scenario=S, family_id=fid,
+                               source_id=f"{S}_sharma_vikram", target_id=f"node_eq_{eq.id}",
+                               edge_type="owns", weight=eq.current_value))
+
+    # AIF via trust
+    for aif in aif_list:
+        nodes.append(GraphNode(id=f"node_aif_{aif.id}", scenario=S, family_id=fid,
+                               node_type="aif", label=aif.fund_name,
+                               properties=json.dumps({"category": aif.category,
+                                                       "current_value": aif.current_value,
+                                                       "commitment": aif.commitment})))
+        edges.append(GraphEdge(scenario=S, family_id=fid,
+                               source_id=f"{S}_sharma_trust", target_id=f"node_aif_{aif.id}",
+                               edge_type="owns", weight=aif.current_value))
+
+    # Person → family / entity edges
+    edges.append(GraphEdge(scenario=S, family_id=fid,
+                           source_id=f"{S}_sharma_vikram", target_id=fid,
+                           edge_type="member_of", weight=1.0))
+    edges.append(GraphEdge(scenario=S, family_id=fid,
+                           source_id=f"{S}_sharma_neha", target_id=fid,
+                           edge_type="member_of", weight=1.0))
+    edges.append(GraphEdge(scenario=S, family_id=fid,
+                           source_id=f"{S}_sharma_vikram", target_id=f"{S}_sharma_huf",
+                           edge_type="member_of", weight=1.0))
+    edges.append(GraphEdge(scenario=S, family_id=fid,
+                           source_id=f"{S}_sharma_vikram", target_id=f"{S}_sharma_trust",
+                           edge_type="trustee_of", weight=1.0))
+    edges.append(GraphEdge(scenario=S, family_id=fid,
+                           source_id=f"{S}_sharma_neha", target_id=f"{S}_sharma_trust",
+                           edge_type="beneficiary_of", weight=1.0))
+
+    return nodes, edges
+
+
+def _oberoi_graph(equities: list, pms_list: list, aif_list: list, fds: list, insurance: list):
+    S = "ultra_hni"
+    fid = f"{S}_oberoi"
+    nodes = []
+    edges = []
+
+    # Family node
+    nodes.append(GraphNode(id=fid, scenario=S, family_id=fid,
+                           node_type="family", label="Oberoi Family",
+                           properties=json.dumps({"aum": "2200 Cr", "city": "Mumbai"})))
+    # Individuals
+    for iid, label, props in [
+        (f"{S}_jai", "Jai Oberoi", {"relation": "Patriarch", "age": 68}),
+        (f"{S}_priti", "Priti Oberoi", {"relation": "Spouse", "age": 64}),
+        (f"{S}_rohan", "Rohan Oberoi", {"relation": "Son / MD", "age": 38}),
+        (f"{S}_nisha", "Nisha Oberoi-Kapoor", {"relation": "Daughter", "age": 35}),
+    ]:
+        nodes.append(GraphNode(id=iid, scenario=S, family_id=fid,
+                               node_type="individual", label=label,
+                               properties=json.dumps(props)))
+        edges.append(GraphEdge(scenario=S, family_id=fid,
+                               source_id=iid, target_id=fid,
+                               edge_type="member_of", weight=1.0))
+
+    # Legal entities
+    for eid, label, ntype in [
+        (f"{S}_huf", "Oberoi Family HUF", "legal_entity"),
+        (f"{S}_trust", "Oberoi Welfare Trust", "legal_entity"),
+        (f"{S}_pvt", "Oberoi Investments Pvt Ltd", "legal_entity"),
+    ]:
+        nodes.append(GraphNode(id=eid, scenario=S, family_id=fid,
+                               node_type="legal_entity", label=label,
+                               properties=json.dumps({})))
+
+    # Entity relationship edges
+    edges.append(GraphEdge(scenario=S, family_id=fid, source_id=f"{S}_jai",
+                           target_id=f"{S}_huf", edge_type="member_of", weight=1.0))
+    edges.append(GraphEdge(scenario=S, family_id=fid, source_id=f"{S}_jai",
+                           target_id=f"{S}_trust", edge_type="trustee_of", weight=1.0))
+    edges.append(GraphEdge(scenario=S, family_id=fid, source_id=f"{S}_priti",
+                           target_id=f"{S}_trust", edge_type="trustee_of", weight=1.0))
+    edges.append(GraphEdge(scenario=S, family_id=fid, source_id=f"{S}_rohan",
+                           target_id=f"{S}_trust", edge_type="beneficiary_of", weight=1.0))
+    edges.append(GraphEdge(scenario=S, family_id=fid, source_id=f"{S}_nisha",
+                           target_id=f"{S}_trust", edge_type="beneficiary_of", weight=1.0))
+
+    # Direct equities
+    for eq in equities:
+        nodes.append(GraphNode(id=f"node_eq_{eq.id}", scenario=S, family_id=fid,
+                               node_type="equity", label=f"{eq.ticker} ({eq.market_cap_category} cap)",
+                               properties=json.dumps({"ticker": eq.ticker, "sector": eq.sector,
+                                                       "market_cap": eq.market_cap_category,
+                                                       "current_value": eq.current_value})))
+        edges.append(GraphEdge(scenario=S, family_id=fid,
+                               source_id=eq.holder_id, target_id=f"node_eq_{eq.id}",
+                               edge_type="owns", weight=eq.current_value))
+
+    # PMS
+    for p in pms_list:
+        nodes.append(GraphNode(id=f"node_pms_{p.id}", scenario=S, family_id=fid,
+                               node_type="pms", label=f"{p.provider} — {p.strategy}",
+                               properties=json.dumps({"provider": p.provider,
+                                                       "current_value": p.current_value,
+                                                       "xirr": p.xirr})))
+        edges.append(GraphEdge(scenario=S, family_id=fid,
+                               source_id=p.holder_id, target_id=f"node_pms_{p.id}",
+                               edge_type="owns", weight=p.current_value))
+
+    # AIF
+    for a in aif_list:
+        nodes.append(GraphNode(id=f"node_aif_{a.id}", scenario=S, family_id=fid,
+                               node_type="aif", label=a.fund_name,
+                               properties=json.dumps({"category": a.category,
+                                                       "current_value": a.current_value})))
+        edges.append(GraphEdge(scenario=S, family_id=fid,
+                               source_id=a.holder_id, target_id=f"node_aif_{a.id}",
+                               edge_type="owns", weight=a.current_value))
+
+    # FDs
+    for fd in fds:
+        nodes.append(GraphNode(id=f"node_fd_{fd.id}", scenario=S, family_id=fid,
+                               node_type="fd", label=f"{fd.bank} FD ({fd.days_to_maturity}d)",
+                               properties=json.dumps({"bank": fd.bank, "rate": fd.rate,
+                                                       "principal": fd.principal,
+                                                       "days_to_maturity": fd.days_to_maturity})))
+        edges.append(GraphEdge(scenario=S, family_id=fid,
+                               source_id=fd.holder_id, target_id=f"node_fd_{fd.id}",
+                               edge_type="owns", weight=fd.current_value))
+
+    return nodes, edges
+
+
 def seed_all(session: Session):
     # Skip if already seeded
     if session.get(ScenarioMeta, "boutique"):
         return
 
-    # Commit schemes first — holdings FK-reference mf_schemes.
-    # PostgreSQL enforces FK constraints on flush; SQLAlchemy flushes in
-    # unpredictable order when all objects are added in one batch, so
-    # schemes must be persisted before any holding is flushed.
+    # ── Phase 1: schemes + scenario meta (no FK deps) ──────────────────────
     for obj in SCHEMES:
         session.add(obj)
     for obj in SCENARIO_META:
         session.add(obj)
     session.commit()
 
-    # Now safe to insert everything that references schemes / families.
+    # SchemeHoldings FK-reference mf_schemes only — safe after phase 1
+    for obj in _scheme_holdings():
+        session.add(obj)
+
+    # ── Phase 2: everything that references families / mf_schemes ──────────
+
     # Boutique
     for obj in _boutique_families() + _boutique_individuals() + _boutique_holdings():
         session.add(obj)
@@ -754,4 +1318,40 @@ def seed_all(session: Session):
         session.add(obj)
 
     session.commit()
-    print("✅ Seed complete — all 4 scenarios loaded.")
+
+    # ── Phase 3: multi-asset data (references families committed in phase 2) ─
+    # Boutique Sharma
+    sharma_entities = _boutique_sharma_entities()
+    for obj in sharma_entities:
+        session.add(obj)
+    sharma_equities, sharma_huf_holdings, sharma_aif = _boutique_sharma_assets()
+    for obj in sharma_equities + sharma_huf_holdings + sharma_aif:
+        session.add(obj)
+
+    # Boutique Mehta
+    mehta_pms, mehta_fds, mehta_insurance = _boutique_mehta_assets()
+    for obj in mehta_pms + mehta_fds + mehta_insurance:
+        session.add(obj)
+
+    # Ultra HNI Oberoi
+    ob_equities, ob_pms, ob_aif, ob_fds, ob_insurance = _ultra_oberoi_assets()
+    for obj in ob_equities + ob_pms + ob_aif + ob_fds + ob_insurance:
+        session.add(obj)
+
+    # Goals
+    for obj in _goals():
+        session.add(obj)
+
+    session.commit()
+
+    # ── Phase 4: graph nodes + edges (references all entities committed above) ─
+    sharma_nodes, sharma_edges = _sharma_graph(sharma_equities, sharma_huf_holdings, sharma_aif)
+    for obj in sharma_nodes + sharma_edges:
+        session.add(obj)
+
+    oberoi_nodes, oberoi_edges = _oberoi_graph(ob_equities, ob_pms, ob_aif, ob_fds, ob_insurance)
+    for obj in oberoi_nodes + oberoi_edges:
+        session.add(obj)
+
+    session.commit()
+    print("✅ Seed complete — all 4 scenarios + multi-asset + graph loaded.")
