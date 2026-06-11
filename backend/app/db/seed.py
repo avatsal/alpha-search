@@ -1354,4 +1354,9 @@ def seed_all(session: Session):
         session.add(obj)
 
     session.commit()
-    print("✅ Seed complete — all 4 scenarios + multi-asset + graph loaded.")
+
+    # ── Phase 5: agent events + proposals (Phase C) ───────────────────────────
+    from app.services.agent_seed import seed_agent_data
+    seed_agent_data(session)
+
+    print("✅ Seed complete — all 4 scenarios + multi-asset + graph + agents loaded.")

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -15,7 +15,7 @@ import {
   Bot,
   CheckSquare,
 } from 'lucide-react';
-import { ScenarioProvider } from '@/lib/context/ScenarioContext';
+import { ScenarioProvider, useScenario } from '@/lib/context/ScenarioContext';
 import { useAuth } from '@/lib/context/AuthContext';
 import ScenarioSwitcher from './ScenarioSwitcher';
 
@@ -25,16 +25,65 @@ const NAV = [
   { href: '/clients', label: 'Clients & Families', icon: Users },
   { href: '/analytics', label: 'Portfolio Analytics', icon: BarChart3, soon: true },
   { href: '/audit', label: 'Audit Log', icon: Shield },
-  { href: '/agents', label: 'Agents', icon: Bot, soon: true },
-  { href: '/approvals', label: 'Approvals', icon: CheckSquare, soon: true },
+  { href: '/agents', label: 'Agents', icon: Bot },
+  { href: '/approvals', label: 'Approvals', icon: CheckSquare },
 ];
 
 const AUTH_ENABLED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);
+const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+
+interface LiveEvent {
+  agent_name: string;
+  title: string;
+  severity: string;
+}
+
+const SEV_COLORS: Record<string, string> = { critical: '#ef4444', warning: '#f59e0b', info: '#22c55e' };
+
+function LiveTicker({ scenario }: { scenario: string }) {
+  const [event, setEvent] = useState<LiveEvent | null>(null);
+
+  useEffect(() => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('alpha_token') : null;
+    const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+    fetch(`${BASE}/api/agents/events?scenario=${scenario}&limit=1`, { headers })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (Array.isArray(data) && data[0]) setEvent(data[0]); })
+      .catch(() => {});
+  }, [scenario]);
+
+  if (!event) return null;
+
+  const dotColor = SEV_COLORS[event.severity] ?? '#22c55e';
+  const truncated = event.title.length > 38 ? event.title.slice(0, 38) + '…' : event.title;
+
+  return (
+    <Link
+      href="/agents"
+      className="block px-3 py-2 mx-3 mb-2 rounded-lg hover:opacity-80 transition-opacity"
+      style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
+    >
+      <p
+        className="text-[9px] font-semibold uppercase tracking-wider mb-0.5"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        Live Activity
+      </p>
+      <div className="flex items-center gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: dotColor }} />
+        <span className="text-[10px] leading-tight" style={{ color: 'var(--text-secondary)' }}>
+          {truncated}
+        </span>
+      </div>
+    </Link>
+  );
+}
 
 function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading, logout } = useAuth();
+  const { scenario } = useScenario();
 
   const isLoginPage = pathname === '/login' || pathname === '/login/';
 
@@ -114,6 +163,9 @@ function Shell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
+
+        {/* Live agent ticker */}
+        <LiveTicker scenario={scenario} />
 
         {/* Bottom user card */}
         {user && (
