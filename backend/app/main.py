@@ -4,8 +4,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.db.session import create_db_and_tables, get_session
 from app.db.seed import seed_all
-from app.api import scenarios, dashboard, families, analytics, metrics, schemes, chat
+from app.api import scenarios, dashboard, families, analytics, metrics, schemes, chat, audit
 from app.api.auth import verify_token
+from app.models import audit as _audit_models  # noqa: F401 — ensures tables are registered
 
 
 @asynccontextmanager
@@ -36,6 +37,7 @@ app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"]
 app.include_router(metrics.router, prefix="/api/metrics", tags=["metrics"], dependencies=_auth)
 app.include_router(schemes.router, prefix="/api/schemes", tags=["schemes"], dependencies=_auth)
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"], dependencies=_auth)
+app.include_router(audit.router, prefix="/api/audit", tags=["audit"], dependencies=_auth)
 
 
 @app.get("/health")

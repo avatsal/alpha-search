@@ -11,6 +11,9 @@ import {
   ChevronRight,
   TrendingUp,
   LogOut,
+  Shield,
+  Bot,
+  CheckSquare,
 } from 'lucide-react';
 import { ScenarioProvider } from '@/lib/context/ScenarioContext';
 import { useAuth } from '@/lib/context/AuthContext';
@@ -21,6 +24,9 @@ const NAV = [
   { href: '/assistant', label: 'AI Assistant', icon: Sparkles },
   { href: '/clients', label: 'Clients & Families', icon: Users },
   { href: '/analytics', label: 'Portfolio Analytics', icon: BarChart3, soon: true },
+  { href: '/audit', label: 'Audit Log', icon: Shield },
+  { href: '/agents', label: 'Agents', icon: Bot, soon: true },
+  { href: '/approvals', label: 'Approvals', icon: CheckSquare, soon: true },
 ];
 
 const AUTH_ENABLED = Boolean(process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID);

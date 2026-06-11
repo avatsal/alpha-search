@@ -1,14 +1,27 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
-import { Send, Sparkles, Bot, User, Loader2, AlertCircle, ChevronRight } from 'lucide-react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { Send, Sparkles, Bot, User, Loader2, AlertCircle, ChevronRight, X, Shield } from 'lucide-react';
 import { useScenario } from '@/lib/context/ScenarioContext';
+
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+interface SourceRef {
+  ref: number;
+  id: string;
+  type: string;
+  label: string;
+}
 
 interface Message {
   role: 'user' | 'assistant';
   content: string;
   toolsUsed?: string[];
   loading?: boolean;
+  sources?: SourceRef[];
+  groundingScore?: number | null;
+  groundingChecked?: number;
+  governedRefusal?: { message: string; route_to: string } | null;
 }
 
 const SUGGESTED = [
@@ -22,7 +35,175 @@ const SUGGESTED = [
   'What is the average XIRR across all client portfolios?',
 ];
 
-function MessageBubble({ msg }: { msg: Message }) {
+// ─── Source chip + drawer ────────────────────────────────────────────────────
+
+function SourceChip({ refNum, onClick }: { refNum: number; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      className="inline-flex items-center justify-center align-middle mx-0.5 rounded px-1 text-[10px] font-bold leading-none transition-all hover:opacity-80 cursor-pointer"
+      style={{
+        border: '1px solid var(--gold)',
+        color: 'var(--gold)',
+        background: 'var(--gold-dim)',
+        minWidth: 20,
+        height: 16,
+        verticalAlign: 'middle',
+      }}
+      title={`Source ref ${refNum}`}
+    >
+      {refNum}
+    </button>
+  );
+}
+
+function renderWithSources(text: string, sources: SourceRef[], onSourceClick: (ref: number) => void) {
+  if (!sources.length) return <span>{text}</span>;
+  const parts = text.split(/(\[S:\d+\])/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        const match = part.match(/\[S:(\d+)\]/);
+        if (match) {
+          const refNum = parseInt(match[1], 10);
+          return (
+            <SourceChip
+              key={i}
+              refNum={refNum}
+              onClick={() => onSourceClick(refNum)}
+            />
+          );
+        }
+        return <span key={i}>{part}</span>;
+      })}
+    </>
+  );
+}
+
+interface DrawerProps {
+  sources: SourceRef[];
+  highlightRef?: number | null;
+  onClose: () => void;
+}
+
+function SourceDrawer({ sources, highlightRef, onClose }: DrawerProps) {
+  if (!sources.length) return null;
+  return (
+    <div
+      className="fixed inset-y-0 right-0 w-80 z-50 flex flex-col shadow-2xl"
+      style={{ background: 'var(--bg-surface)', borderLeft: '1px solid var(--border)' }}
+    >
+      {/* Header */}
+      <div
+        className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0"
+        style={{ borderColor: 'var(--border)' }}
+      >
+        <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+          Source References
+        </div>
+        <button
+          onClick={onClose}
+          className="w-7 h-7 rounded-lg flex items-center justify-center hover:opacity-80"
+          style={{ background: 'var(--bg-card)', color: 'var(--text-muted)' }}
+        >
+          <X size={13} />
+        </button>
+      </div>
+      {/* Source list */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        {sources.map(src => (
+          <div
+            key={src.ref}
+            className="rounded-lg px-3 py-2.5 transition-all"
+            style={{
+              background: src.ref === highlightRef ? 'rgba(240,180,41,0.1)' : 'var(--bg-card)',
+              border: `1px solid ${src.ref === highlightRef ? 'rgba(240,180,41,0.35)' : 'var(--border)'}`,
+            }}
+          >
+            <div className="flex items-start gap-2">
+              <span
+                className="flex-shrink-0 w-5 h-5 rounded flex items-center justify-center text-[10px] font-bold mt-0.5"
+                style={{ background: 'var(--gold-dim)', color: 'var(--gold)', border: '1px solid rgba(240,180,41,0.25)' }}
+              >
+                {src.ref}
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-medium leading-snug" style={{ color: 'var(--text-primary)' }}>
+                  {src.label}
+                </div>
+                <div className="text-[10px] mt-0.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+                  <span
+                    className="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-wide font-semibold"
+                    style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)' }}
+                  >
+                    {src.type}
+                  </span>
+                  <span className="truncate font-mono opacity-60">{src.id}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Governed refusal banner ─────────────────────────────────────────────────
+
+function GovernedRefusalBanner({ message, route_to }: { message: string; route_to: string }) {
+  return (
+    <div
+      className="flex items-start gap-3 rounded-lg px-4 py-3 mb-2 text-sm"
+      style={{
+        background: 'rgba(245,158,11,0.08)',
+        border: '1px solid rgba(245,158,11,0.3)',
+        color: '#fde68a',
+      }}
+    >
+      <Shield size={15} className="flex-shrink-0 mt-0.5" style={{ color: '#f59e0b' }} />
+      <div>
+        <div className="font-semibold text-xs mb-0.5" style={{ color: '#f59e0b' }}>
+          Governance Notice
+        </div>
+        <div className="text-xs leading-relaxed">{message}</div>
+        <div className="text-[10px] mt-1.5 font-medium" style={{ color: '#f59e0b' }}>
+          Route to: {route_to}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Grounding badge ──────────────────────────────────────────────────────────
+
+function GroundingBadge({ score, checked }: { score: number; checked: number }) {
+  if (checked === 0) return null;
+  const pct = Math.round(score * 100);
+  const color = pct >= 95 ? 'var(--success)' : pct >= 80 ? 'var(--gold)' : 'var(--danger)';
+  return (
+    <span
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+      style={{ background: 'rgba(0,0,0,0.3)', border: `1px solid ${color}`, color }}
+      title={`${checked} figures checked`}
+    >
+      <span
+        className="w-1.5 h-1.5 rounded-full"
+        style={{ background: color }}
+      />
+      Grounding {pct}%
+    </span>
+  );
+}
+
+// ─── MessageBubble ────────────────────────────────────────────────────────────
+
+interface MessageBubbleProps {
+  msg: Message;
+  onSourceClick: (ref: number) => void;
+}
+
+function MessageBubble({ msg, onSourceClick }: MessageBubbleProps) {
   const isUser = msg.role === 'user';
 
   return (
@@ -45,6 +226,14 @@ function MessageBubble({ msg }: { msg: Message }) {
 
       {/* Bubble */}
       <div className={`max-w-[78%] ${isUser ? 'items-end' : 'items-start'} flex flex-col gap-1`}>
+        {/* Governed refusal banner (only for assistant) */}
+        {!isUser && msg.governedRefusal && (
+          <GovernedRefusalBanner
+            message={msg.governedRefusal.message}
+            route_to={msg.governedRefusal.route_to}
+          />
+        )}
+
         {msg.loading ? (
           <div
             className="px-4 py-3 rounded-xl rounded-tl-sm flex items-center gap-2"
@@ -66,29 +255,42 @@ function MessageBubble({ msg }: { msg: Message }) {
               color: 'var(--text-primary)',
             }}
           >
-            {msg.content}
+            {!isUser && (msg.sources?.length ?? 0) > 0
+              ? renderWithSources(msg.content, msg.sources!, onSourceClick)
+              : msg.content
+            }
           </div>
         )}
-        {msg.toolsUsed && msg.toolsUsed.length > 0 && !msg.loading && (
-          <div className="flex flex-wrap gap-1 px-1">
-            {msg.toolsUsed.map(t => (
-              <span
-                key={t}
-                className="text-[10px] px-2 py-0.5 rounded-full"
-                style={{ background: 'var(--gold-dim)', color: 'var(--gold-muted)', border: '1px solid rgba(240,180,41,0.15)' }}
-              >
-                {t.replace(/_/g, ' ')}
-              </span>
-            ))}
-          </div>
-        )}
+
+        {/* Footer: tools used + grounding badge */}
+        <div className="flex flex-wrap items-center gap-1.5 px-1">
+          {msg.toolsUsed && msg.toolsUsed.length > 0 && !msg.loading && (
+            <>
+              {msg.toolsUsed.map(t => (
+                <span
+                  key={t}
+                  className="text-[10px] px-2 py-0.5 rounded-full"
+                  style={{ background: 'var(--gold-dim)', color: 'var(--gold-muted)', border: '1px solid rgba(240,180,41,0.15)' }}
+                >
+                  {t.replace(/_/g, ' ')}
+                </span>
+              ))}
+            </>
+          )}
+          {!isUser && !msg.loading && msg.groundingScore != null && msg.groundingChecked != null && (
+            <GroundingBadge score={msg.groundingScore} checked={msg.groundingChecked} />
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
+// ─── Main page ────────────────────────────────────────────────────────────────
+
 export default function AssistantPage() {
   const { scenario } = useScenario();
+  const [sessionId, setSessionId] = useState<string>('default');
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'assistant',
@@ -98,11 +300,27 @@ export default function AssistantPage() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [noKey, setNoKey] = useState(false);
+
+  // Source drawer state
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerSources, setDrawerSources] = useState<SourceRef[]>([]);
+  const [drawerHighlight, setDrawerHighlight] = useState<number | null>(null);
+
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSessionId(crypto.randomUUID());
+  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  const handleSourceClick = useCallback((ref: number, sources: SourceRef[]) => {
+    setDrawerSources(sources);
+    setDrawerHighlight(ref);
+    setDrawerOpen(true);
+  }, []);
 
   const send = async (text: string) => {
     if (!text.trim() || loading) return;
@@ -128,7 +346,7 @@ export default function AssistantPage() {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ messages: apiMessages, scenario }),
+        body: JSON.stringify({ messages: apiMessages, scenario, session_id: sessionId }),
       });
 
       if (res.status === 503) {
@@ -151,6 +369,10 @@ export default function AssistantPage() {
       const decoder = new TextDecoder();
       let accumulated = '';
       const toolsUsed: string[] = [];
+      let latestSources: SourceRef[] = [];
+      let groundingScore: number | null = null;
+      let groundingChecked = 0;
+      let governedRefusal: Message['governedRefusal'] = null;
 
       while (reader) {
         const { done, value } = await reader.read();
@@ -162,14 +384,37 @@ export default function AssistantPage() {
           const raw = line.slice(6).trim();
           if (!raw) continue;
           try {
-            const event = JSON.parse(raw) as { type: string; text?: string; toolName?: string; message?: string };
+            const event = JSON.parse(raw) as {
+              type: string;
+              text?: string;
+              toolName?: string;
+              message?: string;
+              sources?: SourceRef[];
+              score?: number;
+              checked?: number;
+              matched?: number;
+              governed_refusal?: boolean;
+              route_to?: string;
+            };
+
             if (event.type === 'text' && event.text) {
               accumulated += event.text;
             } else if (event.type === 'tool_start' && event.toolName) {
               if (!toolsUsed.includes(event.toolName)) toolsUsed.push(event.toolName);
+            } else if (event.type === 'sources' && event.sources) {
+              latestSources = event.sources;
+            } else if (event.type === 'grounding' && event.score != null) {
+              groundingScore = event.score;
+              groundingChecked = event.checked ?? 0;
+            } else if (event.type === 'governed_refusal' && event.governed_refusal) {
+              governedRefusal = {
+                message: event.message ?? '',
+                route_to: event.route_to ?? '',
+              };
             } else if (event.type === 'error') {
               accumulated = `Error: ${event.message}`;
             }
+
             setMessages(prev => {
               const copy = [...prev];
               copy[copy.length - 1] = {
@@ -177,6 +422,10 @@ export default function AssistantPage() {
                 content: accumulated,
                 loading: event.type !== 'done',
                 toolsUsed: [...toolsUsed],
+                sources: latestSources,
+                groundingScore,
+                groundingChecked,
+                governedRefusal,
               };
               return copy;
             });
@@ -195,8 +444,6 @@ export default function AssistantPage() {
       });
     } finally {
       setLoading(false);
-      // Force-clear the assistant bubble's loading state if stream ended
-      // without a 'done' event (network error, early close, missing API key, etc.)
       setMessages(prev => {
         const copy = [...prev];
         const last = copy[copy.length - 1];
@@ -204,7 +451,7 @@ export default function AssistantPage() {
           copy[copy.length - 1] = {
             ...last,
             loading: false,
-            content: last.content || 'No response. Check that XAI_API_KEY is set on the server.',
+            content: last.content || 'No response. Check that GROQ_API_KEY is set on the server.',
           };
         }
         return copy;
@@ -260,7 +507,7 @@ export default function AssistantPage() {
           >
             <AlertCircle size={15} />
             <span>
-              Add <code className="font-mono text-xs px-1.5 py-0.5 rounded" style={{ background: 'rgba(239,68,68,0.15)' }}>XAI_API_KEY</code> to <code className="font-mono text-xs px-1.5 py-0.5 rounded" style={{ background: 'rgba(239,68,68,0.15)' }}>.env.local</code> to enable live Grok AI responses.
+              Add <code className="font-mono text-xs px-1.5 py-0.5 rounded" style={{ background: 'rgba(239,68,68,0.15)' }}>GROQ_API_KEY</code> to <code className="font-mono text-xs px-1.5 py-0.5 rounded" style={{ background: 'rgba(239,68,68,0.15)' }}>.env.local</code> to enable live AI responses.
             </span>
           </div>
         )}
@@ -268,7 +515,11 @@ export default function AssistantPage() {
         {/* Messages */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           {messages.map((msg, i) => (
-            <MessageBubble key={i} msg={msg} />
+            <MessageBubble
+              key={i}
+              msg={msg}
+              onSourceClick={(ref) => handleSourceClick(ref, msg.sources ?? [])}
+            />
           ))}
           <div ref={bottomRef} />
         </div>
@@ -369,6 +620,23 @@ export default function AssistantPage() {
           </div>
         </div>
       </div>
+
+      {/* ── Source Drawer ── */}
+      {drawerOpen && (
+        <>
+          {/* Overlay */}
+          <div
+            className="fixed inset-0 z-40"
+            style={{ background: 'rgba(0,0,0,0.4)' }}
+            onClick={() => setDrawerOpen(false)}
+          />
+          <SourceDrawer
+            sources={drawerSources}
+            highlightRef={drawerHighlight}
+            onClose={() => setDrawerOpen(false)}
+          />
+        </>
+      )}
     </div>
   );
 }

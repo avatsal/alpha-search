@@ -1,10 +1,12 @@
 """
-AI chat endpoint — streaming SSE with tool-use loop.
-Tools query the database directly; no HTTP round-trips.
+AI chat endpoint — streaming SSE with tool-use loop, source traceability,
+grounding checks, governed refusals, and full audit logging.
 """
 import json
+import re
 import os
 from collections import defaultdict
+from datetime import datetime, timezone
 from typing import AsyncGenerator
 
 from fastapi import APIRouter, Depends
@@ -14,6 +16,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from app.db.session import get_session
+from app.models.audit import AuditLog, CalcAudit
 from app.models.metrics import MonthlyMetric
 from app.models.nodes import Family, Holding, Individual, LegalEntity, MFScheme
 
@@ -28,6 +31,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
     scenario: str = "boutique"
+    session_id: str = "default"
 
 # ─── System prompt ──────────────────────────────────────────────────────────
 
@@ -46,7 +50,12 @@ Your role is to:
 
 Always use your tools to fetch current data before answering. Be precise with numbers.
 Use bullet points and tables where they improve clarity. Keep responses concise but complete.
-You are speaking to senior leadership and wealth advisors. Use a professional, confident tone.\
+You are speaking to senior leadership and wealth advisors. Use a professional, confident tone.
+
+When citing specific figures from tool results, annotate each figure inline using [S:n] \
+notation where n is the source ref number from the sources array. \
+Example: 'Total AUM is ₹45.2 Cr [S:1] with net flows of +₹3.1 Cr [S:2].' \
+Always cite sources for every number.\
 """
 
 # ─── Tool definitions (OpenAI function-calling format) ──────────────────────
@@ -158,6 +167,97 @@ TOOLS = [
         },
     },
 ]
+
+# ─── Source ref helpers ───────────────────────────────────────────────────────
+
+SourceRef = dict  # {"ref": int, "id": str, "type": str, "label": str}
+
+
+def _build_family_portfolio_sources(result: dict, ref_counter: list[int]) -> list[SourceRef]:
+    """Extract per-holding source refs from get_family_portfolio result."""
+    sources: list[SourceRef] = []
+    holdings = result.get("holdings", [])
+    for h in holdings:
+        ref_counter[0] += 1
+        # Use scheme + holder as a pseudo-id
+        h_id = f"holding_{h.get('scheme', '').lower().replace(' ', '_')}_{h.get('holder', '').lower().replace(' ', '_')}"
+        label = f"{h.get('scheme', '?')} — {h.get('holder', '?')} {h.get('current', '')}"
+        sources.append({"ref": ref_counter[0], "id": h_id, "type": "holding", "label": label})
+    return sources
+
+
+def _build_dashboard_sources(result: dict, families_list: list, ref_counter: list[int]) -> list[SourceRef]:
+    """Source refs for dashboard summary — one per family."""
+    sources: list[SourceRef] = []
+    for fam in families_list:
+        ref_counter[0] += 1
+        sources.append({
+            "ref": ref_counter[0],
+            "id": fam.id,
+            "type": "family",
+            "label": f"{fam.name} — ₹{fam.total_aum:.1f} Cr",
+        })
+    return sources
+
+
+def _build_client_insights_sources(families_list: list, ref_counter: list[int]) -> list[SourceRef]:
+    sources: list[SourceRef] = []
+    for fam in families_list:
+        ref_counter[0] += 1
+        sources.append({
+            "ref": ref_counter[0],
+            "id": fam.id,
+            "type": "family",
+            "label": f"{fam.name} — {fam.risk_profile} — ₹{fam.total_aum:.1f} Cr",
+        })
+    return sources
+
+
+def _build_scheme_sources(schemes_list: list, ref_counter: list[int]) -> list[SourceRef]:
+    sources: list[SourceRef] = []
+    for s in schemes_list:
+        ref_counter[0] += 1
+        sources.append({
+            "ref": ref_counter[0],
+            "id": s.id,
+            "type": "scheme",
+            "label": f"{s.short_name} ({s.amc}) — NAV ₹{s.nav}",
+        })
+    return sources
+
+
+def _build_top_holdings_sources(holdings: list, schemes: dict, ref_counter: list[int]) -> list[SourceRef]:
+    """Source refs for top holdings — one per unique scheme."""
+    sources: list[SourceRef] = []
+    seen: set[str] = set()
+    for h in holdings:
+        sid = h.scheme_id
+        if sid in seen:
+            continue
+        seen.add(sid)
+        s = schemes.get(sid)
+        ref_counter[0] += 1
+        sources.append({
+            "ref": ref_counter[0],
+            "id": sid,
+            "type": "scheme",
+            "label": s.short_name if s else sid,
+        })
+    return sources
+
+
+def _build_metric_sources(metrics_list: list, ref_counter: list[int]) -> list[SourceRef]:
+    sources: list[SourceRef] = []
+    for m in metrics_list[-3:]:  # last 3 months as representative refs
+        ref_counter[0] += 1
+        sources.append({
+            "ref": ref_counter[0],
+            "id": f"metric_{m.scenario}_{m.month_order}",
+            "type": "metric",
+            "label": f"{m.month} — AUM ₹{m.aum:.1f} Cr, Rev ₹{m.revenue:.2f} Cr",
+        })
+    return sources
+
 
 # ─── Tool implementations ────────────────────────────────────────────────────
 
@@ -330,6 +430,7 @@ def tool_get_family_portfolio(scenario: str, session: Session, family_slug: str)
 
     return {
         "family": family.name,
+        "family_id": family.id,
         "advisor": family.advisor,
         "risk_profile": family.risk_profile,
         "total_aum": f"₹{curr:.1f} Cr",
@@ -339,6 +440,7 @@ def tool_get_family_portfolio(scenario: str, session: Session, family_slug: str)
         "active_sips": sum(1 for h in holdings if h.sip_amount > 0),
         "holdings": [
             {
+                "holding_id": h.id,
                 "scheme": schemes[h.scheme_id].short_name if h.scheme_id in schemes else h.scheme_id,
                 "category": schemes[h.scheme_id].category if h.scheme_id in schemes else "",
                 "holder": h.holder_name,
@@ -360,6 +462,7 @@ def tool_get_scheme_details(session: Session, query: str) -> list:
     )]
     return [
         {
+            "scheme_id": s.id,
             "name": s.short_name, "amc": s.amc,
             "category": f"{s.category} — {s.subcategory}",
             "nav": f"₹{s.nav}", "risk": s.risk_level,
@@ -379,6 +482,7 @@ def tool_get_top_holdings(scenario: str, session: Session, n: int = 10) -> list:
     return [
         {
             "rank": i + 1,
+            "scheme_id": sid,
             "scheme": schemes[sid].short_name if sid in schemes else sid,
             "amc": schemes[sid].amc if sid in schemes else "",
             "aum": f"₹{val:.1f} Cr",
@@ -388,26 +492,127 @@ def tool_get_top_holdings(scenario: str, session: Session, n: int = 10) -> list:
     ]
 
 
-def execute_tool(name: str, args: dict, scenario: str, session: Session):
-    if name == "get_dashboard_summary":
-        return tool_get_dashboard_summary(scenario, session)
-    if name == "get_aum_details":
-        return tool_get_aum_details(scenario, session)
-    if name == "get_client_insights":
-        return tool_get_client_insights(scenario, session)
-    if name == "get_revenue_summary":
-        return tool_get_revenue_summary(scenario, session)
-    if name == "get_net_flows":
-        return tool_get_net_flows(scenario, session)
-    if name == "search_families":
-        return tool_search_families(scenario, session, args.get("query", ""))
-    if name == "get_family_portfolio":
-        return tool_get_family_portfolio(scenario, session, args.get("family_slug", ""))
-    if name == "get_scheme_details":
-        return tool_get_scheme_details(session, args.get("query", ""))
-    if name == "get_top_holdings":
-        return tool_get_top_holdings(scenario, session, int(args.get("n", 10)))
-    return {"error": f"Unknown tool: {name}"}
+# ─── Source extraction per tool ──────────────────────────────────────────────
+
+def _extract_sources(
+    tool_name: str,
+    result: object,
+    scenario: str,
+    session: Session,
+    ref_counter: list[int],
+) -> list[SourceRef]:
+    """Build source refs from a tool's raw result."""
+    sources: list[SourceRef] = []
+
+    if tool_name == "get_family_portfolio" and isinstance(result, dict) and "holdings" in result:
+        sources = _build_family_portfolio_sources(result, ref_counter)
+
+    elif tool_name == "get_dashboard_summary":
+        families = session.exec(select(Family).where(Family.scenario == scenario)).all()
+        sources = _build_dashboard_sources(result, families, ref_counter)  # type: ignore[arg-type]
+
+    elif tool_name == "get_client_insights":
+        families = session.exec(
+            select(Family).where(Family.scenario == scenario).order_by(Family.total_aum.desc())
+        ).all()
+        sources = _build_client_insights_sources(families, ref_counter)
+
+    elif tool_name == "get_scheme_details":
+        if isinstance(result, list):
+            q = ""
+            schemes_found = session.exec(select(MFScheme)).all()
+            # reuse first 8 from result by scheme_id field
+            ids = [item.get("scheme_id") for item in result if isinstance(item, dict) and "scheme_id" in item]
+            matched = [s for s in schemes_found if s.id in ids]
+            sources = _build_scheme_sources(matched, ref_counter)
+
+    elif tool_name == "get_top_holdings":
+        if isinstance(result, list):
+            holdings_all, schemes_map = _load_holdings_and_schemes(scenario, session)
+            totals: dict[str, float] = defaultdict(float)
+            for h in holdings_all:
+                totals[h.scheme_id] += h.current_value
+            top_sids = {sid for sid, _ in sorted(totals.items(), key=lambda x: -x[1])[:len(result)]}
+            top_holdings = [h for h in holdings_all if h.scheme_id in top_sids]
+            sources = _build_top_holdings_sources(top_holdings, schemes_map, ref_counter)
+
+    elif tool_name in ("get_aum_details", "get_revenue_summary", "get_net_flows"):
+        metrics = session.exec(
+            select(MonthlyMetric).where(MonthlyMetric.scenario == scenario).order_by(MonthlyMetric.month_order)
+        ).all()
+        sources = _build_metric_sources(metrics, ref_counter)
+
+    elif tool_name == "search_families":
+        if isinstance(result, list):
+            for item in result:
+                if isinstance(item, dict):
+                    ref_counter[0] += 1
+                    sources.append({
+                        "ref": ref_counter[0],
+                        "id": f"family_{item.get('name', '').lower().replace(' ', '_')}",
+                        "type": "family",
+                        "label": f"{item.get('name', '?')} — {item.get('aum', '')}",
+                    })
+
+    return sources
+
+
+# ─── Grounding checker ───────────────────────────────────────────────────────
+
+def _compute_grounding_score(response_text: str, tool_results_raw: list[str]) -> dict:
+    """
+    Scan response for ₹X Cr and X% figures; check each appears in any tool result.
+    Returns {"score": float, "checked": int, "matched": int}.
+    """
+    pattern = re.compile(r"₹\d+\.?\d*\s*Cr|\d+\.?\d*%")
+    figures = pattern.findall(response_text)
+    if not figures:
+        return {"score": 1.0, "checked": 0, "matched": 0}
+
+    combined_data = " ".join(tool_results_raw)
+    matched = sum(1 for fig in figures if fig.replace(" ", "") in combined_data.replace(" ", ""))
+    score = matched / len(figures)
+    return {"score": round(score, 4), "checked": len(figures), "matched": matched}
+
+
+# ─── Governed refusal check ──────────────────────────────────────────────────
+
+_TRANSACTION_WORDS = re.compile(
+    r"\b(execute|transact|switch|redeem|buy|place\s+order|purchase|sell|invest)\b",
+    re.IGNORECASE,
+)
+
+GOVERNED_REFUSAL_PAYLOAD = {
+    "governed_refusal": True,
+    "message": (
+        "Transaction execution is outside the Insights Agent scope. "
+        "Such requests must be routed to the Advisory Agent and require RM approval "
+        "before any client-facing action."
+    ),
+    "route_to": "Advisory Agent",
+}
+
+
+def _is_transaction_request(text: str) -> bool:
+    return bool(_TRANSACTION_WORDS.search(text))
+
+
+# ─── Audit helpers ───────────────────────────────────────────────────────────
+
+def _now_iso() -> str:
+    return datetime.now(tz=timezone.utc).isoformat()
+
+
+def _log(session: Session, **kwargs) -> None:
+    try:
+        record = AuditLog(
+            created_at=_now_iso(),
+            **kwargs,
+        )
+        session.add(record)
+        session.commit()
+    except Exception:
+        pass  # audit must never break the main flow
 
 
 # ─── Endpoint ────────────────────────────────────────────────────────────────
@@ -430,8 +635,33 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
         *[{"role": m.role, "content": m.content} for m in req.messages],
     ]
 
+    # Log the incoming user message
+    last_user = next((m for m in reversed(req.messages) if m.role == "user"), None)
+    if last_user:
+        _log(session,
+             scenario=req.scenario,
+             session_id=req.session_id,
+             message_role="user",
+             content=last_user.content)
+
+    # ref_counter is a single-element list so it can be mutated inside nested fns
+    ref_counter: list[int] = [0]
+    all_sources: dict[str, SourceRef] = {}   # keyed by source "id" to deduplicate
+    tool_results_raw: list[str] = []
+
     async def stream() -> AsyncGenerator[str, None]:
         try:
+            # ── Governed refusal check ────────────────────────────────────────
+            if last_user and _is_transaction_request(last_user.content):
+                _log(session,
+                     scenario=req.scenario,
+                     session_id=req.session_id,
+                     message_role="tool",
+                     content=json.dumps(GOVERNED_REFUSAL_PAYLOAD),
+                     tool_name="governed_refusal")
+                yield f"data: {json.dumps({'type': 'governed_refusal', **GOVERNED_REFUSAL_PAYLOAD})}\n\n"
+
+            # ── Main tool-use loop ────────────────────────────────────────────
             while True:
                 response = await client.chat.completions.create(
                     model="llama-3.3-70b-versatile",
@@ -467,13 +697,82 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
                             args = json.loads(tc.function.arguments)
                         except Exception:
                             args = {}
+
                         result = execute_tool(tc.function.name, args, req.scenario, session)
+                        result_json = json.dumps(result)
+                        tool_results_raw.append(result_json)
+
+                        # Extract sources from this tool call
+                        tool_sources = _extract_sources(
+                            tc.function.name, result, req.scenario, session, ref_counter
+                        )
+                        for src in tool_sources:
+                            all_sources[src["id"]] = src
+
+                        # Log CalcAudit for family portfolio XIRR
+                        if tc.function.name == "get_family_portfolio" and isinstance(result, dict) and "avg_xirr" in result:
+                            try:
+                                family_slug = args.get("family_slug", "")
+                                xirr_val = float(result["avg_xirr"].replace("%", ""))
+                                calc = CalcAudit(
+                                    created_at=_now_iso(),
+                                    scenario=req.scenario,
+                                    calc_type="weighted_xirr",
+                                    entity_id=f"{req.scenario}_{family_slug}",
+                                    inputs_json=json.dumps({
+                                        "holdings_count": len(result.get("holdings", [])),
+                                        "total_aum": result.get("total_aum", ""),
+                                        "total_invested": result.get("total_invested", ""),
+                                    }),
+                                    output=xirr_val,
+                                    method="weighted_avg_xirr",
+                                )
+                                session.add(calc)
+                                session.commit()
+                            except Exception:
+                                pass
+
+                        # Log the tool result to AuditLog
+                        _log(session,
+                             scenario=req.scenario,
+                             session_id=req.session_id,
+                             message_role="tool",
+                             content=result_json,
+                             tool_name=tc.function.name,
+                             sources_json=json.dumps(tool_sources))
+
                         yield f"data: {json.dumps({'type': 'tool_end', 'toolName': tc.function.name})}\n\n"
-                        current.append({"role": "tool", "tool_call_id": tc.id, "content": json.dumps(result)})
+
+                        # Emit sources SSE event after tool_end
+                        current_sources = list(all_sources.values())
+                        yield f"data: {json.dumps({'type': 'sources', 'sources': current_sources})}\n\n"
+
+                        current.append({"role": "tool", "tool_call_id": tc.id, "content": result_json})
                 else:
                     text = msg.content or ""
                     if text:
                         yield f"data: {json.dumps({'type': 'text', 'text': text})}\n\n"
+
+                    # Grounding check on final response
+                    grounding_result = _compute_grounding_score(text, tool_results_raw)
+                    grounding_score = grounding_result["score"] if grounding_result["checked"] > 0 else None
+
+                    yield f"data: {json.dumps({'type': 'grounding', 'score': grounding_result['score'], 'checked': grounding_result['checked'], 'matched': grounding_result['matched']})}\n\n"
+
+                    # Final sources event
+                    final_sources = list(all_sources.values())
+                    yield f"data: {json.dumps({'type': 'sources', 'sources': final_sources})}\n\n"
+
+                    # Log final assistant message with grounding score
+                    _log(session,
+                         scenario=req.scenario,
+                         session_id=req.session_id,
+                         message_role="assistant",
+                         content=text,
+                         sources_json=json.dumps(final_sources),
+                         grounding_score=grounding_score,
+                         tokens_used=response.usage.total_tokens if response.usage else None)
+
                     break
 
             yield f"data: {json.dumps({'type': 'done'})}\n\n"
@@ -486,3 +785,25 @@ async def chat(req: ChatRequest, session: Session = Depends(get_session)):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+def execute_tool(name: str, args: dict, scenario: str, session: Session):
+    if name == "get_dashboard_summary":
+        return tool_get_dashboard_summary(scenario, session)
+    if name == "get_aum_details":
+        return tool_get_aum_details(scenario, session)
+    if name == "get_client_insights":
+        return tool_get_client_insights(scenario, session)
+    if name == "get_revenue_summary":
+        return tool_get_revenue_summary(scenario, session)
+    if name == "get_net_flows":
+        return tool_get_net_flows(scenario, session)
+    if name == "search_families":
+        return tool_search_families(scenario, session, args.get("query", ""))
+    if name == "get_family_portfolio":
+        return tool_get_family_portfolio(scenario, session, args.get("family_slug", ""))
+    if name == "get_scheme_details":
+        return tool_get_scheme_details(session, args.get("query", ""))
+    if name == "get_top_holdings":
+        return tool_get_top_holdings(scenario, session, int(args.get("n", 10)))
+    return {"error": f"Unknown tool: {name}"}
